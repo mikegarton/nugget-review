@@ -32,8 +32,8 @@
   body.pane-side .pbody { flex-direction: row; }
   body.pane-side .vcol { width: var(--video-w); justify-content: flex-start; border-right: 2px solid var(--line); }
   .vcol.off { display: none; }
-  .phead { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-  .phead .ptitle { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }   /* wraps on a narrow window or a large text size, never past the edge */
+  .phead .ptitle { flex: 1 1 12em; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phead button, .seg button { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
   .player { width: 100%; aspect-ratio: 16 / 9; background: #000; flex: none; overflow: hidden; }
   .player iframe, .player > div { width: 100%; height: 100%; border: 0; display: block; }
@@ -51,6 +51,23 @@
   .note blockquote { border-left: 4px solid var(--accent); padding: 4px 10px; margin: 8px 0; background: var(--card); border-radius: 0 8px 8px 0; }
   .note a { color: var(--accent); }
   .note button.ts { font: inherit; color: var(--mint); background: var(--card2); border: 2px solid var(--mint); border-radius: 8px; padding: 0 6px; min-height: 32px; cursor: pointer; }
+  /* Mike's stars (2026-12-01): the video's worth on the nugget viewer's scale,
+     and the note's own quality with optional reasons. */
+  .stars { display: inline-flex; gap: 2px; vertical-align: middle; }
+  .stars [data-star] { font-size: 1.5em; line-height: 1; padding: 2px 3px; cursor: pointer; color: var(--line); background: none; border: 0; min-height: 0; }
+  .stars [data-star].lit { color: var(--gold); }
+  .phead .stars [data-star] { font-size: 1.25em; }
+  .cstars { display: block; margin-top: 4px; }
+  .cstars [data-star] { font-size: 1.35em; padding: 4px 3px; }
+  .rate { border-top: 2px solid var(--line); margin-top: 18px; padding-top: 10px; }
+  .rate .rrow { margin: 8px 0 12px; }
+  .rate .rlabel { font-weight: 600; color: var(--dim); }
+  .rate .rword { color: var(--faint); margin-left: 6px; }
+  .rate .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .rate .chips button, .rate .csave { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
+  .rate .chips button.on { border-color: var(--mint); color: var(--mint); }
+  .rate textarea { width: 100%; min-height: 4em; margin-top: 6px; font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 6px 8px; }
+  .rate .rsaved { color: var(--mint); margin-left: 8px; }
   .verdict-watch { color: var(--good); } .verdict-skim { color: var(--gold); } .verdict-skip { color: var(--bad); }
 </style>
 </head>
@@ -58,7 +75,7 @@
 <div id="top"></div>
 <section id="list"><div class="msg">Loading…</div></section>
 <aside id="pane" aria-label="cliff note">
-  <div class="phead"><span class="ptitle"></span><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
+  <div class="phead"><span class="ptitle"></span><span class="stars" id="hstars" title="this video, for you"></span><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
   <div class="pbody">
     <div class="vcol"><div class="player"><div id="player"></div></div><div class="seg"></div></div>
     <div class="note"></div>
@@ -89,6 +106,8 @@ const keyed = (h) => Object.assign({ "x-review-key": KEY }, h);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const listEl = document.getElementById("list");
 const META = new WeakMap();
+const ROW_BY_VIDEO = new Map();
+let ALL_ROWS = [], TABLE = null;
 // ?video=<id> opens that video's newest note at load; with &embed=1 the page
 // is the nugget viewer's cliff notes panel (2026-12-01): no list, and close
 // tells the viewer to take the panel down.
@@ -124,15 +143,17 @@ async function load() {
   const rows = (body.notes || []).map((n) => ({
     title: n.title || n.video_id, verdict: n.verdict, score: n.score ?? null, lens: n.lens, quality: n.quality, value: n.value, credibility: n.credibility,
     recommended_pct: n.recommended_ratio == null ? null : Math.round(n.recommended_ratio * 100),
+    my_stars: n.video_stars ?? null, note_stars: n.note_stars ?? null,
     channel: n.channel, confidence_pct: n.confidence == null ? null : Math.round(n.confidence * 100),
     impact: n.impact, content_type: n.content_type, domains: n.domains, length_pct: n.ratio == null ? null : Math.round(n.ratio * 1000) / 10,
     minutes: n.duration_seconds == null ? null : Math.round(n.duration_seconds / 60), created: n.created_at,
   }));
   // What a row needs but never shows (the note's id, the video, the raw
   // confidence) rides beside it, so the column chooser lists only real columns.
-  (body.notes || []).forEach((n, i) => META.set(rows[i], { id: n.id, video: n.video_id, confidence: n.confidence }));
+  (body.notes || []).forEach((n, i) => { META.set(rows[i], { id: n.id, video: n.video_id, confidence: n.confidence }); ROW_BY_VIDEO.set(n.video_id, rows[i]); });
+  ALL_ROWS = rows;
   listEl.innerHTML = "";
-  TableViewer.mountTable(listEl, rows, {
+  TABLE = TableViewer.mountTable(listEl, rows, {
     // Renamed from cliff_notes (2026-12-01) so each device starts again from
     // the metrics-first columns instead of its saved verdict-first ones.
     name: "cliff_notes_m", site: "notes", section: "notes", identity: "title", sort: { key: "created", dir: "desc" },
@@ -149,8 +170,10 @@ async function load() {
       { key: "content_type", label: "type" },
       { key: "minutes", label: "min", decimals: 0 },
       { key: "recommended_pct", label: "rec len", unit: "%", decimals: 0 },
+      { key: "my_stars", label: "my ★", decimals: 0 },
       { key: "title", label: "title" },
       { key: "channel", label: "channel" },
+      { key: "note_stars", label: "note ★", decimals: 0, visible: false },
       { key: "verdict", label: "verdict", visible: false },
       { key: "confidence_pct", label: "conf", unit: "%", decimals: 0, visible: false },
       { key: "domains", label: "domains", visible: false },
@@ -166,6 +189,7 @@ async function load() {
       lines: ["channel",
         (r) => [["value", r.value], ["quality", r.quality], ["cred", r.credibility], ["impact", r.impact]].filter((x) => x[1] != null).map((x) => x[0] + " " + x[1]).join(" · "),
         (r) => [r.lens, r.content_type, r.minutes != null ? r.minutes + " min" : null, r.recommended_pct != null ? "rec len " + r.recommended_pct + "%" : null].filter(Boolean).join(" · ")],
+      html: (r) => starsHtml(r.my_stars, "cstars", META.get(r).video),
       frame: (r) => ({ color: "var(--accent)", strength: r.score != null ? r.score / 100 : r.value != null ? r.value / 100 : 0.3 }),
     },
     onOpenTblVwr: (r) => openNote(r),
@@ -244,7 +268,9 @@ async function openNote(r) {
   current = body.note;
   if (current.title) titleEl.textContent = current.title;
   if (current.video_id) cueVideo(current.video_id);
-  noteEl.innerHTML = renderNote(current.markdown || "");
+  currentRating = Object.assign({ video_stars: null, note_id: null, note_stars: null, note_reasons: [], note_comment: null }, body.rating || {});
+  noteEl.innerHTML = renderNote(current.markdown || "") + '<section class="rate" id="rate"></section>';
+  paintRating();
   noteEl.scrollTop = 0;
   noteEl.querySelectorAll("button.ts").forEach((b) => { b.onclick = () => playFrom(Number(b.dataset.t)); });
 }
@@ -287,6 +313,92 @@ setInterval(() => {
   if (stopAt === null || !playerReady || !player.getCurrentTime) return;
   if (player.getCurrentTime() >= stopAt) { player.pauseVideo(); stopAt = null; segEl.innerHTML = "<span>section done</span>"; }
 }, 400);
+
+// ---------- Mike's stars (2026-12-01) ----------
+// Video stars: how much the video was worth it, on the nugget viewer's scale
+// (its SCALE text word for word), in the note's header, at its foot and on
+// grid cards. Note stars: how good the note itself was, tied to the note
+// version shown; at 1-3 stars, optional one-tap reasons and a comment.
+const SCALE = { 1: "never gonna look (pickled)", 2: "unlikely to use (pickled)",
+  3: "neutral / did not regret", 4: "good", 5: "outstanding" };
+const NOTE_SCALE = { 1: "poor note", 2: "weak note", 3: "okay note", 4: "good note", 5: "excellent note" };
+const NOTE_REASONS = [["too_long", "too long"], ["missed_best_part", "missed the best part"], ["wrong_lens", "wrong lens"], ["factual_error", "factual error"]];
+const DEVICE_ID = (() => {                                     // the viewer's own device id (same key), for the tap log
+  try {
+    let d = localStorage.getItem("ytr3_device_id");
+    if (!d) { d = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "d-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("ytr3_device_id", d); }
+    return d;
+  } catch (e) { return null; }
+})();
+let currentRating = null;
+function starsHtml(value, cls, vid, kind) {
+  let h = '<span class="stars ' + (cls || "") + '" data-vid="' + esc(vid || "") + '" data-kind="' + (kind || "video") + '">';
+  for (let k = 1; k <= 5; k++) h += '<span role="button" tabindex="0" data-star="' + k + '" class="' + (value >= k ? "lit" : "") + '" title="' + k + " — " + esc((kind === "note" ? NOTE_SCALE : SCALE)[k]) + ' (tap again to clear)">★</span>';
+  return h + "</span>";
+}
+async function saveRating(vid, fields) {
+  const res = await fetch(BASE + "/cliff-rate", {
+    method: "POST", headers: keyed({ "content-type": "application/json" }),
+    body: JSON.stringify(Object.assign({ video_id: vid, t: Date.now(), dev: DEVICE_ID }, fields)),
+  }).catch(() => null);
+  return !!(res && res.ok);
+}
+// A video rating from anywhere: the grid card, the note's header or its foot.
+async function rateVideo(vid, k) {
+  const row = ROW_BY_VIDEO.get(vid);
+  const cur = current && current.video_id === vid ? currentRating.video_stars : row ? row.my_stars : null;
+  const next = cur === k ? null : k;                               // tap the same star again to clear
+  if (row) row.my_stars = next;
+  if (current && current.video_id === vid) { currentRating.video_stars = next; paintRating(); }
+  if (TABLE && row) TABLE.update(ALL_ROWS);
+  const ok = await saveRating(vid, { video_stars: next });
+  if (!ok) flashRate("not saved — check the connection");
+}
+async function rateNote(k) {
+  const vid = current.video_id;
+  const next = currentRating.note_stars === k ? null : k;
+  currentRating.note_stars = next; currentRating.note_id = current.id;
+  if (next === null || next > 3) currentRating.note_reasons = [];
+  const row = ROW_BY_VIDEO.get(vid); if (row) { row.note_stars = next; if (TABLE) TABLE.update(ALL_ROWS); }
+  paintRating();
+  const ok = await saveRating(vid, { note_stars: next, note_id: current.id, note_reasons: currentRating.note_reasons });
+  flashRate(ok ? "saved" : "not saved — check the connection");
+}
+function flashRate(text) { const f = document.getElementById("rsaved"); if (f) { f.textContent = text; setTimeout(() => { if (f.textContent === text) f.textContent = ""; }, 2500); } }
+function paintRating() {
+  if (!current || !currentRating) return;
+  const vid = current.video_id, r = currentRating;
+  document.getElementById("hstars").innerHTML = starsHtml(r.video_stars, "", vid).replace(/^<span class="stars "[^>]*>|<\/span>$/g, "");
+  document.getElementById("hstars").dataset.vid = vid; document.getElementById("hstars").dataset.kind = "video";
+  const box = document.getElementById("rate"); if (!box) return;
+  const low = r.note_stars != null && r.note_stars <= 3;
+  box.innerHTML =
+    '<div class="rrow"><div class="rlabel">This video, for you</div>' + starsHtml(r.video_stars, "", vid) + '<span class="rword">' + (r.video_stars ? esc(SCALE[r.video_stars]) : "") + "</span></div>" +
+    '<div class="rrow"><div class="rlabel">This cliff note</div>' + starsHtml(r.note_stars, "", vid, "note") + '<span class="rword">' + (r.note_stars ? esc(NOTE_SCALE[r.note_stars]) : "") + "</span>" +
+    (low ? '<div class="chips">' + NOTE_REASONS.map(([k, w]) => '<button type="button" data-reason="' + k + '" class="' + (r.note_reasons.includes(k) ? "on" : "") + '">' + esc(w) + "</button>").join("") + "</div>" +
+      '<textarea id="rcomment" placeholder="anything else about the note (optional)">' + esc(r.note_comment || "") + '</textarea><button type="button" class="csave" id="rcsave">save comment</button>' : "") +
+    '<span class="rsaved" id="rsaved"></span></div>';
+  box.querySelectorAll("button[data-reason]").forEach((b) => { b.onclick = async () => {
+    const k = b.dataset.reason, set = new Set(r.note_reasons);
+    if (set.has(k)) set.delete(k); else set.add(k);
+    r.note_reasons = [...set]; b.classList.toggle("on");
+    flashRate(await saveRating(vid, { note_reasons: r.note_reasons, note_stars: r.note_stars, note_id: current.id }) ? "saved" : "not saved — check the connection");
+  }; });
+  const cs = document.getElementById("rcsave");
+  if (cs) cs.onclick = async () => { r.note_comment = document.getElementById("rcomment").value; flashRate(await saveRating(vid, { note_comment: r.note_comment }) ? "saved" : "not saved — check the connection"); };
+}
+// One tap handler for every star row; on a grid card it runs in the capture
+// phase, before the card's own tap opens the note.
+function onStarTap(e) {
+  const st = e.target.closest("[data-star]"); if (!st) return;
+  const row = st.closest("[data-vid]"); if (!row) return;
+  e.stopPropagation(); e.preventDefault();
+  const k = Number(st.dataset.star);
+  if (row.dataset.kind === "note") rateNote(k); else rateVideo(row.dataset.vid, k);
+}
+listEl.addEventListener("click", onStarTap, true);
+pane.addEventListener("click", onStarTap, true);
+document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-star]")) onStarTap(e); }, true);
 
 // ---------- the note's Markdown ----------
 // The cliff-notes function writes a small Markdown subset (cliff_plan.ts

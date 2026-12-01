@@ -2683,20 +2683,35 @@ function zoomStep(dir) {
 // one (15-35 s), from the stored transcript only (fetch:false, so no
 // Supadata credit), then opens it. Close or Back returns to the same place.
 const CLIFF_FN = BASE.replace(/yt-review$/, "cliff-notes");
-let cliffVids = new Set(), cliffBusy = new Set();
+let cliffVids = new Map(), cliffBusy = new Set();               // video_id -> Mike's video stars on its cliff note (or null)
 async function loadCliffSet() {
   try {
     const r = await fetch(BASE + "/cliff-notes", { headers: keyed() });
     if (!r.ok) return;
     const j = await r.json();
-    cliffVids = new Set((j.notes || []).map(x => x.video_id));
+    cliffVids = new Map((j.notes || []).map(x => [x.video_id, x.video_stars ?? null]));
     render();
   } catch (e) {}
 }
 function cliffButton(vid) {
   const has = cliffVids.has(vid), busy = cliffBusy.has(vid);
   return '<button class="watch gwatch" title="' + (has ? "read this video&#39;s cliff notes" : "write cliff notes for this video (about half a minute)") +
-    '" onclick="openCliff(\'' + esc(vid) + '\')">' + (busy ? "&#9998; writing…" : has ? "&#128221; Notes" : "&#128221; Write notes") + "</button>";
+    '" onclick="openCliff(\'' + esc(vid) + '\')">' + (busy ? "&#9998; writing…" : has ? "&#128221; Notes" : "&#128221; Write notes") + "</button>" +
+    (has ? cliffStars(vid) : "");
+}
+// The cliff note's video stars (2026-12-01): the same rating the notes page
+// shows (cliff_ratings.video_stars), on this viewer's SCALE; distinct from the
+// title-card stars at the end of the strip.
+function cliffStars(vid) {
+  const v = cliffVids.get(vid) || 0;
+  return '<span class="stars hlstars" title="cliff note: this video, for you">' + [1,2,3,4,5].map(k =>
+    '<button title="' + k + ' — ' + SCALE[k] + ' (the video, on its cliff note; tap again to clear)" class="' + (v >= k ? "lit" : "") +
+    '" onclick="rateCliffVideo(\'' + esc(vid) + "'," + k + ')">' + STAR + "</button>").join("") + "</span>";
+}
+async function rateCliffVideo(vid, k) {
+  const next = cliffVids.get(vid) === k ? null : k;
+  cliffVids.set(vid, next); render();
+  await post("/cliff-rate", { video_id: vid, video_stars: next });
 }
 const cliffPanel = document.getElementById("cliffPanel");
 function showCliffPanel(html) {
@@ -2711,6 +2726,7 @@ function closeCliffPanel(fromHistory) {
   cliffPanel.classList.remove("open"); document.body.classList.remove("cliff-open");
   cliffPanel.innerHTML = "";
   if (!fromHistory && history.state && history.state.cliff) history.back();
+  loadCliffSet();                                               // stars set inside the panel show here too
 }
 window.addEventListener("popstate", () => closeCliffPanel(true));
 window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.type === "cliff-notes-close") closeCliffPanel(false); });
@@ -2727,7 +2743,7 @@ async function openCliff(vid) {
   catch (e) { j = { error: String(e) }; }
   cliffBusy.delete(vid);
   if (res && res.ok && j.ok) {
-    cliffVids.add(vid); render();
+    cliffVids.set(vid, null); render();
     if (cliffPanel.classList.contains("open")) cliffFrame(vid);
     return;
   }
