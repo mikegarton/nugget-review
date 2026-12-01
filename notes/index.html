@@ -89,11 +89,18 @@ const keyed = (h) => Object.assign({ "x-review-key": KEY }, h);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const listEl = document.getElementById("list");
 const META = new WeakMap();
+// ?video=<id> opens that video's newest note at load; with &embed=1 the page
+// is the nugget viewer's cliff notes panel (2026-12-01): no list, and close
+// tells the viewer to take the panel down.
+const VIDEO_PARAM = /^[A-Za-z0-9_-]{11}$/.test(urlParams.get("video") || "") ? urlParams.get("video") : null;
+const EMBED = !!VIDEO_PARAM && urlParams.get("embed") === "1";
 
 if (!window.TableViewer || TableViewer.version !== "3") {
   listEl.innerHTML = '<div class="msg">The table viewer did not load. Check the connection and reload.</div>';
 } else if (!KEY) {
   listEl.innerHTML = '<div class="msg">This device has no review key yet. Save it in the <a href="../capture/#setup">capture page\'s setup box</a>, then come back.</div>';
+} else if (EMBED) {
+  setTimeout(() => openNote({ video: VIDEO_PARAM, title: "Cliff notes" }));   // after the pane's bindings below exist
 } else {
   // The page shell the ops page uses (focus, < step >, the count, Z− Z+,
   // saved views in the corners), over one entry. The one table is chosen from
@@ -104,7 +111,7 @@ if (!window.TableViewer || TableViewer.version !== "3") {
     about: "the newest note per video. Tap a title or a card to read it beside its video; every time in the note plays from there.",
     entries: [{ key: "notes", name: "Cliff notes", el: listEl }],
   });
-  load();
+  load().then(() => { if (VIDEO_PARAM) openNote({ video: VIDEO_PARAM, title: "Cliff notes" }); });
 }
 
 async function load() {
@@ -215,22 +222,27 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pane.cla
 // and given back on close.
 let listScrollY = 0;
 function closeNote() {
+  if (EMBED) { if (playerReady) player.pauseVideo(); parent.postMessage({ type: "cliff-notes-close" }, location.origin); return; }
   pane.classList.remove("open"); document.body.classList.remove("pane-open");
   window.scrollTo(0, listScrollY);
   if (playerReady) player.pauseVideo();
   stopAt = null; segEl.innerHTML = "";
 }
 
+// r is a table row (its id and video ride in META) or { video, title } for
+// a video's newest note.
 async function openNote(r) {
   if (!pane.classList.contains("open")) listScrollY = window.scrollY;
   pane.classList.add("open"); document.body.classList.add("pane-open");
   titleEl.textContent = r.title; noteEl.innerHTML = '<p class="msg">Loading the note…</p>'; segEl.innerHTML = ""; stopAt = null;
-  const meta = META.get(r);
+  const meta = META.get(r) || { video: r.video, id: null };
   cueVideo(meta.video);
-  const res = await fetch(BASE + "/cliff-notes/note?id=" + encodeURIComponent(meta.id), { headers: keyed() }).catch(() => null);
+  const q = meta.id ? "id=" + encodeURIComponent(meta.id) : "video=" + encodeURIComponent(meta.video);
+  const res = await fetch(BASE + "/cliff-notes/note?" + q, { headers: keyed() }).catch(() => null);
   const body = res ? await res.json().catch(() => ({})) : {};
   if (!res || !res.ok || !body.note) { noteEl.innerHTML = '<p class="msg">Could not load the note' + (body.error ? ": " + esc(body.error) : "") + ".</p>"; return; }
   current = body.note;
+  if (current.title) titleEl.textContent = current.title;
   if (current.video_id) cueVideo(current.video_id);
   noteEl.innerHTML = renderNote(current.markdown || "");
   noteEl.scrollTop = 0;
