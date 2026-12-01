@@ -32,10 +32,12 @@
   .phead { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .phead .ptitle { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phead button, .seg button { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
-  .player { width: 100%; aspect-ratio: 16 / 9; background: #000; flex: none; }
+  .player { width: 100%; aspect-ratio: 16 / 9; background: #000; flex: none; overflow: hidden; }
+  .player.off { display: none; }
   .player iframe, .player > div { width: 100%; height: 100%; border: 0; display: block; }
   /* Phone held upright: the player keeps at most 40% of the window's height so
-     the note stays readable under it (--player-max, set by placePane). */
+     the note stays readable under it (--player-max, set by placePane: a share
+     of the live window height, chosen with the video size button). */
   .player { max-height: var(--player-max, none); }
   .seg { display: flex; gap: 8px; align-items: center; padding: 6px 10px; color: var(--dim); min-height: 44px; }
   .seg:empty { display: none; }
@@ -55,7 +57,7 @@
 <div id="top"></div>
 <section id="list"><div class="msg">Loading…</div></section>
 <aside id="pane" aria-label="cliff note">
-  <div class="phead"><span class="ptitle"></span><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
+  <div class="phead"><span class="ptitle"></span><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
   <div class="player"><div id="player"></div></div>
   <div class="seg"></div>
   <div class="note"></div>
@@ -168,13 +170,27 @@ document.getElementById("openYt").onclick = () => {
 // divided by that zoom: the pane is then half the real window whatever the
 // text size.
 const PANE_SIDE_MIN_WIDTH = 900, PANE_SIDE_MIN_ASPECT = 4 / 3;
+const VIDEO_SIZES = { S: 0.25, M: 0.4, L: 0.6, off: 0 };            // share of the window's height; kept per device
+let videoSize = (() => { try { const v = localStorage.getItem("notes:videoSize"); return v in VIDEO_SIZES ? v : "M"; } catch (e) { return "M"; } })();
+document.getElementById("vsize").onclick = () => {
+  const keys = Object.keys(VIDEO_SIZES);
+  videoSize = keys[(keys.indexOf(videoSize) + 1) % keys.length];
+  try { localStorage.setItem("notes:videoSize", videoSize); } catch (e) {}
+  placePane();
+};
 function placePane() {
   const w = window.innerWidth, h = window.innerHeight;
   const zoom = parseFloat(document.body.style.zoom) || 1;
   const side = w >= PANE_SIDE_MIN_WIDTH && w / h >= PANE_SIDE_MIN_ASPECT;
   document.body.classList.toggle("pane-side", side);
   document.body.style.setProperty("--pane-w", Math.floor(w / 2 / zoom) + "px");
-  document.body.style.setProperty("--player-max", w < h ? Math.floor(0.4 * h / zoom) + "px" : "none");
+  // The video never takes more than its share of the window's height, in
+  // every layout, so the note under it keeps the rest and its own scroll bar
+  // (Mike, 2026-12-01: on the TV the video filled the pane). S M L off.
+  const share = VIDEO_SIZES[videoSize];
+  document.querySelector(".player").classList.toggle("off", share === 0);
+  document.body.style.setProperty("--player-max", Math.floor(share * h / zoom) + "px");
+  document.getElementById("vsize").textContent = "video " + videoSize;
 }
 placePane();
 window.addEventListener("resize", placePane);
