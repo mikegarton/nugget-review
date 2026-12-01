@@ -89,7 +89,6 @@ const keyed = (h) => Object.assign({ "x-review-key": KEY }, h);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const listEl = document.getElementById("list");
 const META = new WeakMap();
-const VERDICT_COLOR = { watch: "var(--good)", skim: "var(--gold)", skip: "var(--bad)" };
 
 if (!window.TableViewer || TableViewer.version !== "3") {
   listEl.innerHTML = '<div class="msg">The table viewer did not load. Check the connection and reload.</div>';
@@ -127,32 +126,40 @@ async function load() {
   (body.notes || []).forEach((n, i) => META.set(rows[i], { id: n.id, video: n.video_id, confidence: n.confidence }));
   listEl.innerHTML = "";
   TableViewer.mountTable(listEl, rows, {
-    name: "cliff_notes", site: "notes", section: "notes", identity: "title", sort: { key: "created", dir: "desc" },
+    // Renamed from cliff_notes (2026-12-01) so each device starts again from
+    // the metrics-first columns instead of its saved verdict-first ones.
+    name: "cliff_notes_m", site: "notes", section: "notes", identity: "title", sort: { key: "created", dir: "desc" },
     columns: [
-      { key: "verdict", label: "verdict", mark: (v) => v === "watch" ? "good" : v === "skip" ? "bad" : "hot" },
+      // Metrics first; the watch/skim/skip verdict is kept but hidden by
+      // default (Mike, 2026-12-01: he has already decided he is interested
+      // when he opens a note, so the verdict does not help him yet).
       { key: "score", label: "score", decimals: 0 },
-      { key: "lens", label: "lens" },
-      { key: "quality", label: "quality", decimals: 0 },
       { key: "value", label: "value", decimals: 0 },
+      { key: "quality", label: "quality", decimals: 0 },
       { key: "credibility", label: "cred", decimals: 0 },
+      { key: "impact", label: "impact", decimals: 0 },
+      { key: "lens", label: "lens" },
+      { key: "content_type", label: "type" },
+      { key: "minutes", label: "min", decimals: 0 },
       { key: "recommended_pct", label: "rec len", unit: "%", decimals: 0 },
       { key: "title", label: "title" },
       { key: "channel", label: "channel" },
+      { key: "verdict", label: "verdict", visible: false },
       { key: "confidence_pct", label: "conf", unit: "%", decimals: 0, visible: false },
-      { key: "impact", label: "impact", decimals: 0, visible: false },
-      { key: "content_type", label: "type", visible: false },
       { key: "domains", label: "domains", visible: false },
       { key: "length_pct", label: "note len", unit: "%", decimals: 1, visible: false },
-      { key: "minutes", label: "min", decimals: 0, visible: false },
       { key: "created", label: "made", kind: "date", visible: false },
     ],
-    // The grid (step 3): verdict is the frame's color, confidence its strength.
+    // The grid: the frame brightens with the score (no verdict color or word);
+    // the badge is the score, and the card lists the other metrics.
     grid: {
       default: true,
       thumb: (r) => "https://i.ytimg.com/vi/" + encodeURIComponent(META.get(r).video) + "/mqdefault.jpg",
-      badge: (r) => (r.verdict || "") + (r.score != null ? " " + r.score : ""),
-      lines: ["channel", "lens", "score", "value", "quality"],
-      frame: (r) => ({ color: VERDICT_COLOR[r.verdict] || "var(--line)", strength: META.get(r).confidence == null ? 0.5 : META.get(r).confidence }),
+      badge: (r) => r.score != null ? "score " + r.score : "",
+      lines: ["channel",
+        (r) => [["value", r.value], ["quality", r.quality], ["cred", r.credibility], ["impact", r.impact]].filter((x) => x[1] != null).map((x) => x[0] + " " + x[1]).join(" · "),
+        (r) => [r.lens, r.content_type, r.minutes != null ? r.minutes + " min" : null, r.recommended_pct != null ? "rec len " + r.recommended_pct + "%" : null].filter(Boolean).join(" · ")],
+      frame: (r) => ({ color: "var(--accent)", strength: r.score != null ? r.score / 100 : r.value != null ? r.value / 100 : 0.3 }),
     },
     onOpenTblVwr: (r) => openNote(r),
   }, { sourceCount: body.total });
