@@ -116,7 +116,7 @@ async function load() {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) { listEl.innerHTML = '<div class="msg">The server answered ' + res.status + ": " + esc(body.error || "") + "</div>"; return; }
   const rows = (body.notes || []).map((n) => ({
-    title: n.title || n.video_id, verdict: n.verdict, lens: n.lens, quality: n.quality, value: n.value, credibility: n.credibility,
+    title: n.title || n.video_id, verdict: n.verdict, score: n.score ?? null, lens: n.lens, quality: n.quality, value: n.value, credibility: n.credibility,
     recommended_pct: n.recommended_ratio == null ? null : Math.round(n.recommended_ratio * 100),
     channel: n.channel, confidence_pct: n.confidence == null ? null : Math.round(n.confidence * 100),
     impact: n.impact, content_type: n.content_type, domains: n.domains, length_pct: n.ratio == null ? null : Math.round(n.ratio * 1000) / 10,
@@ -130,6 +130,7 @@ async function load() {
     name: "cliff_notes", site: "notes", section: "notes", identity: "title", sort: { key: "created", dir: "desc" },
     columns: [
       { key: "verdict", label: "verdict", mark: (v) => v === "watch" ? "good" : v === "skip" ? "bad" : "hot" },
+      { key: "score", label: "score", decimals: 0 },
       { key: "lens", label: "lens" },
       { key: "quality", label: "quality", decimals: 0 },
       { key: "value", label: "value", decimals: 0 },
@@ -149,8 +150,8 @@ async function load() {
     grid: {
       default: true,
       thumb: (r) => "https://i.ytimg.com/vi/" + encodeURIComponent(META.get(r).video) + "/mqdefault.jpg",
-      badge: (r) => r.verdict || "",
-      lines: ["channel", "lens", "value", "quality"],
+      badge: (r) => (r.verdict || "") + (r.score != null ? " " + r.score : ""),
+      lines: ["channel", "lens", "score", "value", "quality"],
       frame: (r) => ({ color: VERDICT_COLOR[r.verdict] || "var(--line)", strength: META.get(r).confidence == null ? 0.5 : META.get(r).confidence }),
     },
     onOpenTblVwr: (r) => openNote(r),
