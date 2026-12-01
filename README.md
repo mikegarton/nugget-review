@@ -29,6 +29,15 @@ bookmarks and an old N-add's share action keep working.
 - `view/clips.html` — the clip player (2026-08-22): plays the queued
   nuggets as clips back-to-back in an embedded YouTube player — one tap,
   phone in the pocket, audio on earbuds. Same key as the viewer.
+- `notes/index.html` — the cliff notes page (2026-12-01): the newest cliff
+  note per video from yt-review's `GET /cliff-notes`, drawn by table-viewer v3
+  (`table-viewer-core.js` + `table-viewer-v3.js`) as a table or a thumbnail
+  grid. Verdict is the card frame's color, confidence its strength. A tap on a
+  title or card opens the note beside its video (right half when the window is
+  wider than tall and at least 900 px; over the list otherwise), every time in
+  the note seeks the embedded player, and a section's time plays that section
+  and pauses at its end. Same review key, in the `x-review-key` header.
+  Installable as **N-notes** (`notes/manifest.webmanifest`).
 - `ops/index.html` — a section page since 2026-09-22. Since 2026-10-31 the
   table-viewer module's version 2 draws the page around the tables
   (table-viewer spec draft 13, E1 and E14 to E17): a pinned top row of focus,
@@ -120,7 +129,7 @@ served next to the API.
 
 Bookmark: `https://mikegarton.github.io/nugget-review/view/` (the old root
 URL redirects there). Clips: `…/nugget-review/view/clips.html`;
-ops: `…/nugget-review/ops/`; capture how-to: `…/nugget-review/capture/`.
+ops: `…/nugget-review/ops/`; cliff notes: `…/nugget-review/notes/`; capture how-to: `…/nugget-review/capture/`.
 
 ## The review loop (2026-08-22)
 

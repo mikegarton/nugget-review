@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Cliff notes",
+  "short_name": "N-notes",
+  "description": "Cliff notes: table and grid of every note, each with its video.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "icons": [
+    { "src": "../icon192-view.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "../icon512-view.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

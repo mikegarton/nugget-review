@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cliff notes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    --bg: #101114; --card: #1a1c21; --card2: #22252c; --line: #2c3038;
+    /* No reduced-contrast text anywhere (Mike, 2026-09-11): secondary text is a
+       different hue at full brightness, never a greyer one. */
+    --ink: #e8e8e6; --dim: #bfe3ff; --faint: #ead9b0; --accent: #5aa8f0; --gold: #e0b34e;
+    --good: #6fc48d; --orange: #e5893f; --bad: #e25555; --mint: #7fe3b0; --yellow: #ffd166;
+    --pane-w: 0px;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 0 10px 60px; }
+  .msg { padding: 16px 4px; color: var(--dim); max-width: 900px; }
+  .msg a { color: var(--accent); }
+  #list { padding-top: 6px; }
+  /* Beside the pane, the whole page (top row included) keeps to the left half. */
+  body.pane-open.pane-side { padding-right: calc(var(--pane-w) + 10px); }
+
+  /* The detail pane. Its place follows the live window (placePane below):
+     wider than tall and at least 900 px wide (a TV, a tablet or phone turned
+     sideways), it takes the right half beside the list; otherwise it covers
+     the window. Re-placed at every resize, rotation and text-size change. */
+  #pane { position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 20; background: var(--bg); display: none; flex-direction: column; }
+  #pane.open { display: flex; }
+  body.pane-side #pane { left: auto; width: var(--pane-w); border-left: 2px solid var(--line); }
+  .phead { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .phead .ptitle { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phead button, .seg button { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
+  .player { width: 100%; aspect-ratio: 16 / 9; background: #000; flex: none; }
+  .player iframe, .player > div { width: 100%; height: 100%; border: 0; display: block; }
+  /* Phone held upright: the player keeps at most 40% of the window's height so
+     the note stays readable under it (--player-max, set by placePane). */
+  .player { max-height: var(--player-max, none); }
+  .seg { display: flex; gap: 8px; align-items: center; padding: 6px 10px; color: var(--dim); min-height: 44px; }
+  .seg:empty { display: none; }
+  .note { flex: 1 1 auto; overflow-y: auto; padding: 10px 12px 40px; -webkit-overflow-scrolling: touch; }
+  .note h1 { font-size: 1.25em; margin: 4px 0 8px; }
+  .note h2 { font-size: 1.1em; margin: 18px 0 6px; color: var(--dim); }
+  .note p { margin: 6px 0; }
+  .note ul { padding-left: 22px; margin: 6px 0; }
+  .note li { margin: 4px 0; }
+  .note blockquote { border-left: 4px solid var(--accent); padding: 4px 10px; margin: 8px 0; background: var(--card); border-radius: 0 8px 8px 0; }
+  .note a { color: var(--accent); }
+  .note button.ts { font: inherit; color: var(--mint); background: var(--card2); border: 2px solid var(--mint); border-radius: 8px; padding: 0 6px; min-height: 32px; cursor: pointer; }
+  .verdict-watch { color: var(--good); } .verdict-skim { color: var(--gold); } .verdict-skip { color: var(--bad); }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<section id="list"><div class="msg">Loading…</div></section>
+<aside id="pane" aria-label="cliff note">
+  <div class="phead"><span class="ptitle"></span><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
+  <div class="player"><div id="player"></div></div>
+  <div class="seg"></div>
+  <div class="note"></div>
+</aside>
+<script src="https://mikegarton.github.io/table-viewer/table-viewer-core.js"></script>
+<script src="https://mikegarton.github.io/table-viewer/table-viewer-v3.js"></script>
+<script>
+// Cliff notes viewer (plan of 2026-12-01, steps 4 and 5): the newest cliff
+// note per video from yt-review's GET /cliff-notes, in table-viewer v3 as a
+// table or a thumbnail grid. A tap on a title or a card opens the note beside
+// (or over) the list with a YouTube player; every time in the note seeks the
+// player to it, and a section's time plays that section and pauses at its end.
+//
+// The key: this device's localStorage cr_review_key, shared with the viewer,
+// ops and capture pages, sent in the x-review-key header and never in an
+// address (ruling url-key-intake a; backlog item 13). A ?key= in the address
+// is taken out and never saved.
+const BASE = "https://zowilxlpldqxtotrvekd.supabase.co/functions/v1/yt-review";
+const urlParams = new URLSearchParams(location.search);
+if (urlParams.has("key")) {
+  urlParams.delete("key");
+  const rest = urlParams.toString();
+  history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+}
+const KEY = localStorage.getItem("cr_review_key");
+const keyed = (h) => Object.assign({ "x-review-key": KEY }, h);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const listEl = document.getElementById("list");
+const META = new WeakMap();
+const VERDICT_COLOR = { watch: "var(--good)", skim: "var(--gold)", skip: "var(--bad)" };
+
+if (!window.TableViewer || TableViewer.version !== "3") {
+  listEl.innerHTML = '<div class="msg">The table viewer did not load. Check the connection and reload.</div>';
+} else if (!KEY) {
+  listEl.innerHTML = '<div class="msg">This device has no review key yet. Save it in the <a href="../capture/#setup">capture page\'s setup box</a>, then come back.</div>';
+} else {
+  // The page shell the ops page uses (focus, < step >, the count, Z− Z+,
+  // saved views in the corners), over one entry. The one table is chosen from
+  // the first load on, so the page opens on the notes.
+  try { if (!localStorage.getItem("tv:notes:section")) localStorage.setItem("tv:notes:section", "notes"); } catch (e) {}
+  TableViewer.mountPageTblVwr("#top", {
+    site: "notes", title: "Cliff notes",
+    about: "the newest note per video. Tap a title or a card to read it beside its video; every time in the note plays from there.",
+    entries: [{ key: "notes", name: "Cliff notes", el: listEl }],
+  });
+  load();
+}
+
+async function load() {
+  let res;
+  try { res = await fetch(BASE + "/cliff-notes", { headers: keyed() }); }
+  catch (e) { listEl.innerHTML = '<div class="msg">Could not reach the server: ' + esc(e.message) + "</div>"; return; }
+  if (res.status === 401) { listEl.innerHTML = '<div class="msg">The server refused this device\'s review key. Save the current key in the <a href="../capture/#setup">capture page\'s setup box</a>.</div>'; return; }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) { listEl.innerHTML = '<div class="msg">The server answered ' + res.status + ": " + esc(body.error || "") + "</div>"; return; }
+  const rows = (body.notes || []).map((n) => ({
+    title: n.title || n.video_id, verdict: n.verdict, lens: n.lens, quality: n.quality, value: n.value, credibility: n.credibility,
+    recommended_pct: n.recommended_ratio == null ? null : Math.round(n.recommended_ratio * 100),
+    channel: n.channel, confidence_pct: n.confidence == null ? null : Math.round(n.confidence * 100),
+    impact: n.impact, content_type: n.content_type, domains: n.domains, length_pct: n.ratio == null ? null : Math.round(n.ratio * 1000) / 10,
+    minutes: n.duration_seconds == null ? null : Math.round(n.duration_seconds / 60), created: n.created_at,
+  }));
+  // What a row needs but never shows (the note's id, the video, the raw
+  // confidence) rides beside it, so the column chooser lists only real columns.
+  (body.notes || []).forEach((n, i) => META.set(rows[i], { id: n.id, video: n.video_id, confidence: n.confidence }));
+  listEl.innerHTML = "";
+  TableViewer.mountTable(listEl, rows, {
+    name: "cliff_notes", site: "notes", section: "notes", identity: "title", sort: { key: "created", dir: "desc" },
+    columns: [
+      { key: "verdict", label: "verdict", mark: (v) => v === "watch" ? "good" : v === "skip" ? "bad" : "hot" },
+      { key: "lens", label: "lens" },
+      { key: "quality", label: "quality", decimals: 0 },
+      { key: "value", label: "value", decimals: 0 },
+      { key: "credibility", label: "cred", decimals: 0 },
+      { key: "recommended_pct", label: "rec len", unit: "%", decimals: 0 },
+      { key: "title", label: "title" },
+      { key: "channel", label: "channel" },
+      { key: "confidence_pct", label: "conf", unit: "%", decimals: 0, visible: false },
+      { key: "impact", label: "impact", decimals: 0, visible: false },
+      { key: "content_type", label: "type", visible: false },
+      { key: "domains", label: "domains", visible: false },
+      { key: "length_pct", label: "note len", unit: "%", decimals: 1, visible: false },
+      { key: "minutes", label: "min", decimals: 0, visible: false },
+      { key: "created", label: "made", kind: "date", visible: false },
+    ],
+    // The grid (step 3): verdict is the frame's color, confidence its strength.
+    grid: {
+      default: true,
+      thumb: (r) => "https://i.ytimg.com/vi/" + encodeURIComponent(META.get(r).video) + "/mqdefault.jpg",
+      badge: (r) => r.verdict || "",
+      lines: ["channel", "lens", "value", "quality"],
+      frame: (r) => ({ color: VERDICT_COLOR[r.verdict] || "var(--line)", strength: META.get(r).confidence == null ? 0.5 : META.get(r).confidence }),
+    },
+    onOpenTblVwr: (r) => openNote(r),
+  }, { sourceCount: body.total });
+}
+
+// ---------- the detail pane ----------
+const pane = document.getElementById("pane");
+const noteEl = pane.querySelector(".note"), segEl = pane.querySelector(".seg"), titleEl = pane.querySelector(".ptitle");
+let player = null, playerReady = false, pendingSeek = null, currentVideo = null, stopAt = null, current = null;
+document.getElementById("close").onclick = closeNote;
+document.getElementById("openYt").onclick = () => {
+  if (!currentVideo) return;
+  const t = playerReady && player.getCurrentTime ? Math.floor(player.getCurrentTime()) : 0;
+  window.open("https://www.youtube.com/watch?v=" + encodeURIComponent(currentVideo) + "&t=" + t + "s", "_blank", "noopener");
+};
+// The pane's place from the live window size. The text size (Z− Z+) zooms the
+// body, which scales fixed boxes and vw units too, so widths are set in px
+// divided by that zoom: the pane is then half the real window whatever the
+// text size.
+const PANE_SIDE_MIN_WIDTH = 900, PANE_SIDE_MIN_ASPECT = 4 / 3;
+function placePane() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const zoom = parseFloat(document.body.style.zoom) || 1;
+  const side = w >= PANE_SIDE_MIN_WIDTH && w / h >= PANE_SIDE_MIN_ASPECT;
+  document.body.classList.toggle("pane-side", side);
+  document.body.style.setProperty("--pane-w", Math.floor(w / 2 / zoom) + "px");
+  document.body.style.setProperty("--player-max", w < h ? Math.floor(0.4 * h / zoom) + "px" : "none");
+}
+placePane();
+window.addEventListener("resize", placePane);
+window.addEventListener("orientationchange", placePane);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", placePane);
+let lastZoom = document.body.style.zoom;                       // re-place only when the zoom itself changed, never on placePane's own writes
+new MutationObserver(() => { if (document.body.style.zoom !== lastZoom) { lastZoom = document.body.style.zoom; placePane(); } })
+  .observe(document.body, { attributes: true, attributeFilter: ["style"] });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pane.classList.contains("open")) closeNote(); });
+
+function closeNote() {
+  pane.classList.remove("open"); document.body.classList.remove("pane-open");
+  if (playerReady) player.pauseVideo();
+  stopAt = null; segEl.innerHTML = "";
+}
+
+async function openNote(r) {
+  pane.classList.add("open"); document.body.classList.add("pane-open");
+  titleEl.textContent = r.title; noteEl.innerHTML = '<p class="msg">Loading the note…</p>'; segEl.innerHTML = ""; stopAt = null;
+  const meta = META.get(r);
+  cueVideo(meta.video);
+  const res = await fetch(BASE + "/cliff-notes/note?id=" + encodeURIComponent(meta.id), { headers: keyed() }).catch(() => null);
+  const body = res ? await res.json().catch(() => ({})) : {};
+  if (!res || !res.ok || !body.note) { noteEl.innerHTML = '<p class="msg">Could not load the note' + (body.error ? ": " + esc(body.error) : "") + ".</p>"; return; }
+  current = body.note;
+  if (current.video_id) cueVideo(current.video_id);
+  noteEl.innerHTML = renderNote(current.markdown || "");
+  noteEl.scrollTop = 0;
+  noteEl.querySelectorAll("button.ts").forEach((b) => { b.onclick = () => playFrom(Number(b.dataset.t)); });
+}
+
+// A time that starts a section plays that section and pauses at its end;
+// any other time just seeks there.
+function playFrom(t) {
+  const secs = (current && Array.isArray(current.sections)) ? current.sections : [];
+  const s = secs.find((x) => Math.floor(x.start_s) === t && Number.isFinite(x.end_s) && x.end_s > t);
+  stopAt = s ? s.end_s : null;
+  segEl.innerHTML = s ? "<span>playing " + esc(fmtTime(s.start_s)) + "–" + esc(fmtTime(s.end_s)) + " · " + esc(s.title || "") + '</span><button type="button" id="keepPlaying">keep playing</button>' : "";
+  const kp = document.getElementById("keepPlaying"); if (kp) kp.onclick = () => { stopAt = null; segEl.innerHTML = ""; };
+  seek(t);
+}
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") : m + ":" + String(s).padStart(2, "0");
+}
+const toSeconds = (str) => str.split(":").reduce((a, p) => a * 60 + Number(p), 0);
+
+// ---------- the YouTube player (IFrame API) ----------
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player("player", {
+    playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+    events: { onReady: () => { playerReady = true; if (currentVideo) player.cueVideoById(currentVideo); if (pendingSeek !== null) { seek(pendingSeek); pendingSeek = null; } } },
+  });
+};
+(function () { const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); })();
+function cueVideo(id) {
+  if (currentVideo === id) return;
+  currentVideo = id;
+  if (playerReady) player.cueVideoById(id);
+}
+function seek(t) {
+  if (!playerReady) { pendingSeek = t; return; }
+  player.seekTo(t, true); player.playVideo();
+}
+setInterval(() => {
+  if (stopAt === null || !playerReady || !player.getCurrentTime) return;
+  if (player.getCurrentTime() >= stopAt) { player.pauseVideo(); stopAt = null; segEl.innerHTML = "<span>section done</span>"; }
+}, 400);
+
+// ---------- the note's Markdown ----------
+// The cliff-notes function writes a small Markdown subset (cliff_plan.ts
+// renderMarkdown): # and ## headings, **bold**, _italic_, [text](url) links,
+// "- " points and "> " quotes. A link to this video's watch?...&t=Ns, and any
+// bare m:ss or h:mm:ss in the text, becomes a button that seeks the player.
+function inline(src) {
+  let s = esc(src);
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (m, text, url) => {
+    const u = url.replace(/&amp;/g, "&");
+    const t = /[?&]t=(\d+)s?/.exec(u); const v = /[?&]v=([A-Za-z0-9_-]{11})/.exec(u);
+    if (t && v && v[1] === currentVideo) return '<button type="button" class="ts" data-t="' + Number(t[1]) + '">' + text + "</button>";
+    return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + text + "</a>";
+  });
+  // bare times outside the buttons and links already made
+  s = s.split(/(<button[^>]*>.*?<\/button>|<a [^>]*>.*?<\/a>)/).map((part, i) => i % 2 ? part :
+    part.replace(/(^|[\s(\[])((?:\d{1,2}:)?\d{1,2}:\d{2})(?=$|[\s),.;\]–-])/g, (m, pre, t) => pre + '<button type="button" class="ts" data-t="' + toSeconds(t) + '">' + t + "</button>")).join("");
+  s = s.replace(/\*\*([^*]+)\*\*/g, (m, t) => { const cls = { WATCH: "verdict-watch", SKIM: "verdict-skim", SKIP: "verdict-skip" }[t]; return cls ? '<b class="' + cls + '">' + t + "</b>" : "<b>" + t + "</b>"; });
+  s = s.replace(/(^|[\s(])_([^_]+)_(?=$|[\s).,;:])/g, "$1<i>$2</i>");
+  return s;
+}
+function renderNote(md) {
+  const out = []; let list = false, quote = [];
+  const flushQuote = () => { if (quote.length) { out.push("<blockquote>" + quote.map(inline).join("<br>") + "</blockquote>"); quote = []; } };
+  const closeList = () => { if (list) { out.push("</ul>"); list = false; } };
+  for (const line of md.split("\n")) {
+    if (/^> ?/.test(line)) { closeList(); quote.push(line.replace(/^> ?/, "")); continue; }
+    flushQuote();
+    if (/^- /.test(line)) { if (!list) { out.push("<ul>"); list = true; } out.push("<li>" + inline(line.slice(2)) + "</li>"); continue; }
+    closeList();
+    if (/^## /.test(line)) out.push("<h2>" + inline(line.slice(3)) + "</h2>");
+    else if (/^# /.test(line)) out.push("<h1>" + inline(line.slice(2)) + "</h1>");
+    else if (line.trim()) out.push("<p>" + inline(line) + "</p>");
+  }
+  flushQuote(); closeList();
+  return out.join("\n");
+}
+</script>
+</body>
+</html>
