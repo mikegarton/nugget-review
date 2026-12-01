@@ -19,29 +19,30 @@
   .msg { padding: 16px 4px; color: var(--dim); max-width: 900px; }
   .msg a { color: var(--accent); }
   #list { padding-top: 6px; }
-  /* Beside the pane, the whole page (top row included) keeps to the left half. */
-  body.pane-open.pane-side { padding-right: calc(var(--pane-w) + 10px); }
-
-  /* The detail pane. Its place follows the live window (placePane below):
-     wider than tall and at least 900 px wide (a TV, a tablet or phone turned
-     sideways), it takes the right half beside the list; otherwise it covers
-     the window. Re-placed at every resize, rotation and text-size change. */
+  /* The note view covers the whole window and hides the grid (Mike,
+     2026-12-01). Its shape follows the live window (placePane below): wider
+     than tall, the video sits on the left and the note on the right, each the
+     full height; taller than wide, the video sits on top and the note under
+     it. Re-placed at every resize, rotation and text-size change. */
   #pane { position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 20; background: var(--bg); display: none; flex-direction: column; }
   #pane.open { display: flex; }
-  body.pane-side #pane { left: auto; width: var(--pane-w); border-left: 2px solid var(--line); }
+  body.pane-open #list, body.pane-open #top { display: none; }
+  .pbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .vcol { flex: none; display: flex; flex-direction: column; min-width: 0; }
+  body.pane-side .pbody { flex-direction: row; }
+  body.pane-side .vcol { width: var(--video-w); justify-content: flex-start; border-right: 2px solid var(--line); }
+  .vcol.off { display: none; }
   .phead { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .phead .ptitle { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phead button, .seg button { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
   .player { width: 100%; aspect-ratio: 16 / 9; background: #000; flex: none; overflow: hidden; }
-  .player.off { display: none; }
   .player iframe, .player > div { width: 100%; height: 100%; border: 0; display: block; }
-  /* Phone held upright: the player keeps at most 40% of the window's height so
-     the note stays readable under it (--player-max, set by placePane: a share
-     of the live window height, chosen with the video size button). */
-  .player { max-height: var(--player-max, none); }
+  /* Taller than wide: the player keeps at most its share of the window's
+     height (--player-max, set by placePane from the video size button). */
+  body:not(.pane-side) .player { max-height: var(--player-max, none); }
   .seg { display: flex; gap: 8px; align-items: center; padding: 6px 10px; color: var(--dim); min-height: 44px; }
   .seg:empty { display: none; }
-  .note { flex: 1 1 auto; overflow-y: auto; padding: 10px 12px 40px; -webkit-overflow-scrolling: touch; }
+  .note { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; padding: 10px 12px 40px; -webkit-overflow-scrolling: touch; }
   .note h1 { font-size: 1.25em; margin: 4px 0 8px; }
   .note h2 { font-size: 1.1em; margin: 18px 0 6px; color: var(--dim); }
   .note p { margin: 6px 0; }
@@ -58,9 +59,10 @@
 <section id="list"><div class="msg">Loading…</div></section>
 <aside id="pane" aria-label="cliff note">
   <div class="phead"><span class="ptitle"></span><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
-  <div class="player"><div id="player"></div></div>
-  <div class="seg"></div>
-  <div class="note"></div>
+  <div class="pbody">
+    <div class="vcol"><div class="player"><div id="player"></div></div><div class="seg"></div></div>
+    <div class="note"></div>
+  </div>
 </aside>
 <script src="https://mikegarton.github.io/table-viewer/table-viewer-core.js"></script>
 <script src="https://mikegarton.github.io/table-viewer/table-viewer-v3.js"></script>
@@ -165,12 +167,13 @@ document.getElementById("openYt").onclick = () => {
   const t = playerReady && player.getCurrentTime ? Math.floor(player.getCurrentTime()) : 0;
   window.open("https://www.youtube.com/watch?v=" + encodeURIComponent(currentVideo) + "&t=" + t + "s", "_blank", "noopener");
 };
-// The pane's place from the live window size. The text size (Z− Z+) zooms the
-// body, which scales fixed boxes and vw units too, so widths are set in px
-// divided by that zoom: the pane is then half the real window whatever the
-// text size.
+// The note view's shape from the live window size. The text size (Z− Z+)
+// zooms the body, which scales fixed boxes and vw units too, so sizes are set
+// in px divided by that zoom.
 const PANE_SIDE_MIN_WIDTH = 900, PANE_SIDE_MIN_ASPECT = 4 / 3;
-const VIDEO_SIZES = { S: 0.25, M: 0.4, L: 0.6, off: 0 };            // share of the window's height; kept per device
+// The video's share: of the window's width when side by side, of its height
+// when stacked. Kept per device.
+const VIDEO_SIZES = { S: 0.35, M: 0.5, L: 0.65, off: 0 };
 let videoSize = (() => { try { const v = localStorage.getItem("notes:videoSize"); return v in VIDEO_SIZES ? v : "M"; } catch (e) { return "M"; } })();
 document.getElementById("vsize").onclick = () => {
   const keys = Object.keys(VIDEO_SIZES);
@@ -183,13 +186,12 @@ function placePane() {
   const zoom = parseFloat(document.body.style.zoom) || 1;
   const side = w >= PANE_SIDE_MIN_WIDTH && w / h >= PANE_SIDE_MIN_ASPECT;
   document.body.classList.toggle("pane-side", side);
-  document.body.style.setProperty("--pane-w", Math.floor(w / 2 / zoom) + "px");
-  // The video never takes more than its share of the window's height, in
-  // every layout, so the note under it keeps the rest and its own scroll bar
-  // (Mike, 2026-12-01: on the TV the video filled the pane). S M L off.
+  // S M L off: the note always keeps the rest, with its own scroll bar
+  // (Mike, 2026-12-01: on the TV the video filled the pane).
   const share = VIDEO_SIZES[videoSize];
-  document.querySelector(".player").classList.toggle("off", share === 0);
-  document.body.style.setProperty("--player-max", Math.floor(share * h / zoom) + "px");
+  document.querySelector(".vcol").classList.toggle("off", share === 0);
+  document.body.style.setProperty("--video-w", Math.floor(share * w / zoom) + "px");
+  document.body.style.setProperty("--player-max", Math.floor(Math.min(share, 0.6) * 0.8 * h / zoom) + "px");
   document.getElementById("vsize").textContent = "video " + videoSize;
 }
 placePane();
@@ -201,13 +203,18 @@ new MutationObserver(() => { if (document.body.style.zoom !== lastZoom) { lastZo
   .observe(document.body, { attributes: true, attributeFilter: ["style"] });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pane.classList.contains("open")) closeNote(); });
 
+// The grid hides while a note is open, so the list's scroll place is kept
+// and given back on close.
+let listScrollY = 0;
 function closeNote() {
   pane.classList.remove("open"); document.body.classList.remove("pane-open");
+  window.scrollTo(0, listScrollY);
   if (playerReady) player.pauseVideo();
   stopAt = null; segEl.innerHTML = "";
 }
 
 async function openNote(r) {
+  if (!pane.classList.contains("open")) listScrollY = window.scrollY;
   pane.classList.add("open"); document.body.classList.add("pane-open");
   titleEl.textContent = r.title; noteEl.innerHTML = '<p class="msg">Loading the note…</p>'; segEl.innerHTML = ""; stopAt = null;
   const meta = META.get(r);
