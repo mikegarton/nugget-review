@@ -135,12 +135,19 @@ if (!window.TableViewer || TableViewer.version !== "3") {
 
 async function load() {
   let res;
+  // A video with a v4 outline shows only the outline (Mike, 2026-12-08: "both do
+  // not need to exist at the same time"), so its old note is left out of this
+  // list. If the outline list can't be read, every old note shows as before.
+  const outlined = fetch(BASE + "/cliff-outlines", { headers: keyed() })
+    .then((r) => r.ok ? r.json() : {}).then((j) => new Set((j.outlines || []).map((o) => o.video_id))).catch(() => new Set());
   try { res = await fetch(BASE + "/cliff-notes", { headers: keyed() }); }
   catch (e) { listEl.innerHTML = '<div class="msg">Could not reach the server: ' + esc(e.message) + "</div>"; return; }
   if (res.status === 401) { listEl.innerHTML = '<div class="msg">The server refused this device\'s review key. Save the current key in the <a href="../../capture/#setup">capture page\'s setup box</a>.</div>'; return; }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) { listEl.innerHTML = '<div class="msg">The server answered ' + res.status + ": " + esc(body.error || "") + "</div>"; return; }
-  const rows = (body.notes || []).map((n) => ({
+  const skip = await outlined;
+  body.notes = (body.notes || []).filter((n) => !skip.has(n.video_id));
+  const rows = body.notes.map((n) => ({
     title: n.title || n.video_id, verdict: n.verdict, score: n.score ?? null, lens: n.lens, quality: n.quality, value: n.value, credibility: n.credibility,
     recommended_pct: n.recommended_ratio == null ? null : Math.round(n.recommended_ratio * 100),
     my_stars: n.video_stars ?? null, note_stars: n.note_stars ?? null,
