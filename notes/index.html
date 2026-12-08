@@ -172,6 +172,13 @@ function mountList(total) {
       title: o.title || o.video_id, channel: o.channel || null, main_point: o.title_sentence || null, type: o.shape || null,
       minutes: o.duration_seconds ? Math.round(o.duration_seconds / 60) : null,
       added: o.added_at || o.created_at || null, my_stars: o.video_stars ?? null, outline_stars: o.note_stars ?? null,
+      // Hidden layers (d103 b, 2026-12-08); absent until yt-review sends them.
+      keywords: Array.isArray(o.keywords) && o.keywords.length ? o.keywords.join(", ") : null,
+      speakers: Array.isArray(o.speakers) && o.speakers.length ? o.speakers.map((p) => p && p.name).filter(Boolean).join(", ") || null : null,
+      links: Array.isArray(o.link_types) ? o.link_types.length : null,
+      link_types: Array.isArray(o.link_types) && o.link_types.length ? Object.entries(o.link_types.reduce((a, l) => { const t = (l && l.type) || "other"; a[t] = (a[t] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).map(([t, n]) => n + " " + t).join(", ") : null,
+      channel_rank: o.channel_stats && o.channel_stats.rank != null ? o.channel_stats.rank : null,
+      subscribers: o.channel_stats && o.channel_stats.subscribers != null ? o.channel_stats.subscribers : null,
     };
     META.set(r, { video: o.video_id });
     return r;
@@ -187,6 +194,12 @@ function mountList(total) {
       { key: "my_stars", label: "my ★", decimals: 0 },
       { key: "added", label: "added", kind: "date" },
       { key: "main_point", label: "main point" },
+      { key: "keywords", label: "keywords" },
+      { key: "speakers", label: "speakers" },
+      { key: "links", label: "links", decimals: 0 },
+      { key: "link_types", label: "link types" },
+      { key: "channel_rank", label: "ch rank", decimals: 0 },
+      { key: "subscribers", label: "subs", decimals: 0, visible: false },
       { key: "outline_stars", label: "outline ★", decimals: 0, visible: false },
     ],
     grid: {
