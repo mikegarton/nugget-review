@@ -28,7 +28,8 @@
   #q { flex: 1 1 14em; min-width: 0; font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px; }
   .tb { color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 12px; min-height: 44px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
   #count { color: var(--faint); font-size: .9rem; width: 100%; }
-  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 10px; padding-top: 10px; }
+  /* The plain card grid only; once table-viewer mounts, #list is .tv and lays itself out. */
+  #list:not(.tv) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 10px; padding-top: 10px; }
   .card { all: unset; box-sizing: border-box; cursor: pointer; display: block; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 44px; }
   .card:hover, .card:focus-visible { border-color: var(--accent); }
   .card b { display: block; font-weight: 600; }
@@ -38,7 +39,7 @@
   /* ---------- the outline view ---------- */
   #pane { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: none; flex-direction: column; }
   #pane.open { display: flex; }
-  body.pane-open #list, body.pane-open #top { display: none; }
+  body.pane-open #list, body.pane-open #top, body.pane-open #tvtop, body.pane-open #issues { display: none; }
   .phead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .phead .ptitle { flex: 1 1 12em; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phead button { color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
@@ -233,7 +234,7 @@ function mountList(total) {
       default: true,
       thumb: (r) => "https://i.ytimg.com/vi/" + encodeURIComponent(META.get(r).video) + "/mqdefault.jpg",
       badge: (r) => r.minutes != null ? r.minutes + " min" : "",
-      lines: ["channel", "main_point", (r) => [r.type, r.added ? String(r.added).slice(0, 10) : null, r.my_stars ? "★".repeat(r.my_stars) : null].filter(Boolean).join(" · ")],
+      lines: [(r) => r.channel || "", (r) => r.main_point || "", (r) => [r.type, r.added ? String(r.added).slice(0, 10) : null, r.my_stars ? "★".repeat(r.my_stars) : null].filter(Boolean).join(" · ")],
     },
     onOpenTblVwr: (r) => openOutline(META.get(r).video),
   }, { sourceCount: total ?? rows.length });
