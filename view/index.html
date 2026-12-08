@@ -2748,16 +2748,22 @@ const CLIFF_FN = BASE.replace(/yt-review$/, "cliff-notes");
 let cliffVids = new Map(), cliffBusy = new Set();               // video_id -> Mike's video stars on its cliff note (or null)
 async function loadCliffSet() {
   try {
-    const r = await fetch(BASE + "/cliff-notes", { headers: keyed() });
+    // Old-format notes and v4 outlines (2026-12-08, d98 a) both count, so a
+    // video with either opens the notes page instead of writing a new one.
+    const [r, ro] = await Promise.all([
+      fetch(BASE + "/cliff-notes", { headers: keyed() }),
+      fetch(BASE + "/cliff-outlines", { headers: keyed() }).catch(() => null),
+    ]);
     if (!r.ok) return;
     const j = await r.json();
-    cliffVids = new Map((j.notes || []).map(x => [x.video_id, x.video_stars ?? null]));
+    const jo = ro && ro.ok ? await ro.json().catch(() => ({})) : {};
+    cliffVids = new Map([...(j.notes || []), ...(jo.outlines || [])].map(x => [x.video_id, x.video_stars ?? null]));
     render();
   } catch (e) {}
 }
 function cliffButton(vid) {
   const has = cliffVids.has(vid), busy = cliffBusy.has(vid);
-  return '<button class="watch gwatch" title="' + (has ? "read this video&#39;s cliff notes" : "write cliff notes for this video (about half a minute)") +
+  return '<button class="watch gwatch" title="' + (has ? "read this video&#39;s cliff notes" : "write cliff notes for this video (about one to two minutes)") +
     '" onclick="openCliff(\'' + esc(vid) + '\')">' + (busy ? "&#9998; writing…" : has ? "&#128221; Notes" : "&#128221; Write notes") + "</button>" +
     (has ? cliffStars(vid) : "");
 }
@@ -2799,7 +2805,7 @@ async function openCliff(vid) {
   if (cliffVids.has(vid)) { cliffFrame(vid); return; }
   if (cliffBusy.has(vid)) return;
   cliffBusy.add(vid); render();
-  showCliffPanel('<div class="cwait">Writing your cliff notes… this takes about half a minute.<br><button class="watch" onclick="closeCliffPanel(false)">close (it keeps writing)</button></div>');
+  showCliffPanel('<div class="cwait">Writing your cliff notes… this takes one to two minutes.<br><button class="watch" onclick="closeCliffPanel(false)">close (it keeps writing)</button></div>');
   let res = null, j = {};
   try { res = await fetch(CLIFF_FN, { method: "POST", headers: keyed({ "content-type": "application/json" }), body: JSON.stringify({ video: vid, fetch: false }) }); j = await res.json().catch(() => ({})); }
   catch (e) { j = { error: String(e) }; }
