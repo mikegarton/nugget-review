@@ -6,436 +6,326 @@
 <title>Cliff notes</title>
 <link rel="manifest" href="manifest.webmanifest">
 <style>
+  /* Cliff notes as expandable outlines (d79 a, d98 a, d99 a; 2026-12-08).
+     Same tokens as the older notes page and the nugget viewer: no
+     reduced-contrast text (Mike, 2026-09-11), secondary text is another hue
+     at full brightness. The title sentence and the stage role words get the
+     yellow fill Mike asked for on the review pages. */
   :root {
     --bg: #101114; --card: #1a1c21; --card2: #22252c; --line: #2c3038;
-    /* No reduced-contrast text anywhere (Mike, 2026-09-11): secondary text is a
-       different hue at full brightness, never a greyer one. */
     --ink: #e8e8e6; --dim: #bfe3ff; --faint: #ead9b0; --accent: #5aa8f0; --gold: #e0b34e;
-    --good: #6fc48d; --orange: #e5893f; --bad: #e25555; --mint: #7fe3b0; --yellow: #ffd166;
-    --pane-w: 0px;
+    --good: #6fc48d; --bad: #e25555; --mint: #7fe3b0; --hl: #ffe94d; --hl-ink: #1a1a00;
   }
   * { box-sizing: border-box; margin: 0; }
-  body { background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 0 10px 60px; }
+  html { font-size: var(--fs, 16px); }
+  body { background: var(--bg); color: var(--ink); font: 1rem/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 0 12px 60px; overflow-x: clip; }
+  button { font: inherit; }
   .msg { padding: 16px 4px; color: var(--dim); max-width: 900px; }
-  .msg a { color: var(--accent); }
-  #list { padding-top: 6px; }
-  /* The note view covers the whole window and hides the grid (Mike,
-     2026-12-01). Its shape follows the live window (placePane below): wider
-     than tall, the video sits on the left and the note on the right, each the
-     full height; taller than wide, the video sits on top and the note under
-     it. Re-placed at every resize, rotation and text-size change. */
-  #pane { position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 20; background: var(--bg); display: none; flex-direction: column; }
+  .msg a, a { color: var(--accent); }
+  /* ---------- the list ---------- */
+  #top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid var(--line); }
+  #top h1 { font-size: 1.25rem; margin-right: auto; }
+  #q { flex: 1 1 14em; min-width: 0; font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px; }
+  .tb { color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 12px; min-height: 44px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  #count { color: var(--faint); font-size: .9rem; width: 100%; }
+  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 10px; padding-top: 10px; }
+  .card { all: unset; box-sizing: border-box; cursor: pointer; display: block; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 44px; }
+  .card:hover, .card:focus-visible { border-color: var(--accent); }
+  .card b { display: block; font-weight: 600; }
+  .card .cm { color: var(--faint); font-size: .85rem; margin: 2px 0 6px; }
+  .card .cts { color: var(--dim); font-size: .95rem; }
+  .card .stars { margin-top: 4px; }
+  /* ---------- the outline view ---------- */
+  #pane { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: none; flex-direction: column; }
   #pane.open { display: flex; }
   body.pane-open #list, body.pane-open #top { display: none; }
-  .pbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  .vcol { flex: none; display: flex; flex-direction: column; min-width: 0; }
-  body.pane-side .pbody { flex-direction: row; }
-  body.pane-side .vcol { width: var(--video-w); justify-content: flex-start; border-right: 2px solid var(--line); }
-  .vcol.off { display: none; }
-  .phead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }   /* wraps on a narrow window or a large text size, never past the edge */
+  .phead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .phead .ptitle { flex: 1 1 12em; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .phead button, .seg button { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
-  .player { width: 100%; aspect-ratio: 16 / 9; background: #000; flex: none; overflow: hidden; }
+  .phead button { color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
+  .pbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .vcol { flex: none; }
+  .player { width: 100%; aspect-ratio: 16 / 9; background: #000; max-height: var(--player-max, 40vh); }
   .player iframe, .player > div { width: 100%; height: 100%; border: 0; display: block; }
-  /* Taller than wide: the player keeps at most its share of the window's
-     height (--player-max, set by placePane from the video size button). */
-  body:not(.pane-side) .player { max-height: var(--player-max, none); }
-  .seg { display: flex; gap: 8px; align-items: center; padding: 6px 10px; color: var(--dim); min-height: 44px; }
-  .seg:empty { display: none; }
-  .note { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; padding: 10px 12px 40px; -webkit-overflow-scrolling: touch; }
-  .note h1 { font-size: 1.25em; margin: 4px 0 8px; }
-  .note h2 { font-size: 1.1em; margin: 18px 0 6px; color: var(--dim); }
-  .note p { margin: 6px 0; }
-  .note ul { padding-left: 22px; margin: 6px 0; }
-  .note li { margin: 4px 0; }
-  .note blockquote { border-left: 4px solid var(--accent); padding: 4px 10px; margin: 8px 0; background: var(--card); border-radius: 0 8px 8px 0; }
-  .note a { color: var(--accent); }
-  .note button.ts { font: inherit; color: var(--mint); background: var(--card2); border: 2px solid var(--mint); border-radius: 8px; padding: 0 6px; min-height: 32px; cursor: pointer; }
-  /* Mike's stars (2026-12-01): the video's worth on the nugget viewer's scale,
-     and the note's own quality with optional reasons. */
+  body.pane-side .pbody { flex-direction: row; }
+  body.pane-side .vcol { width: var(--video-w); border-right: 2px solid var(--line); }
+  body.pane-side .player { max-height: none; }
+  .vcol.off { display: none; }
+  .note { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; padding: 12px 14px 48px; -webkit-overflow-scrolling: touch; }
+  .meta { color: var(--faint); font-size: .9rem; margin-bottom: 6px; }
+  .note h2 { font-size: 1.3rem; line-height: 1.2; margin: 0 0 10px; }
+  .main { background: var(--hl); color: var(--hl-ink); padding: 6px 10px; border-radius: 6px; font-size: 1.1rem; font-weight: 500; margin: 0 0 10px; display: inline-block; max-width: 62ch; }
+  .abs { margin: 0 0 14px; max-width: 70ch; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+  .bar span { color: var(--dim); font-size: .9rem; }
+  .bar button { color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 999px; padding: 4px 14px; min-height: 40px; cursor: pointer; }
+  .bar button[aria-pressed=true] { border-color: var(--accent); background: var(--card2); color: var(--accent); font-weight: 600; }
+  .rule { position: relative; height: 26px; margin: 4px 0 4px; border-bottom: 2px solid var(--ink); }
+  .rule button { all: unset; cursor: pointer; position: absolute; bottom: -2px; width: 3px; height: 22px; background: var(--ink); transform: translateX(-1px); }
+  .rule button.on { background: var(--hl); width: 5px; }
+  .ticks { display: flex; justify-content: space-between; font-size: .8rem; color: var(--faint); margin-bottom: 12px; }
+  ol.h { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+  ol.h > li { border-bottom: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: max-content 1fr max-content; gap: 10px; align-items: baseline; padding: 10px 0; cursor: pointer; }
+  .ht { font-weight: 600; font-size: 1.05rem; }
+  .n { font-size: .85rem; color: var(--faint); white-space: nowrap; }
+  .role { display: inline-block; font-weight: 700; font-size: .85rem; background: var(--hl); color: var(--hl-ink); border-radius: 4px; padding: 1px 7px; margin-right: 8px; vertical-align: 1px; }
+  .t { all: unset; cursor: pointer; font-size: .85rem; color: var(--mint); border: 1px solid var(--mint); border-radius: 6px; padding: 0 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .t:focus-visible { outline: 2px solid var(--accent); }
+  span.t { border-color: transparent; }
+  ul.d { list-style: none; margin: 0 0 10px; padding: 0 0 0 10px; border-left: 2px solid var(--line); }
+  ul.d li { display: grid; grid-template-columns: max-content 1fr; gap: 10px; padding: 4px 0 4px 8px; align-items: baseline; }
+  ul.d ul.d { grid-column: 1 / -1; margin: 2px 0 4px; }
+  .pt { font-weight: 600; }
+  .mv { display: block; font-size: .85rem; color: var(--faint); font-style: italic; }
+  .more { all: unset; cursor: pointer; color: var(--accent); font-size: .85rem; margin-left: 6px; white-space: nowrap; }
+  .layer { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; max-width: 820px; }
+  .layer h3, .refs h3 { font-size: 1rem; margin: 0 0 6px; }
+  .kw { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; margin: 2px 6px 2px 0; font-size: .9rem; }
+  ul.plain { list-style: none; padding: 0; margin: 0; }
+  ul.plain li { padding: 4px 0; overflow-wrap: anywhere; }
+  .ck { display: inline-block; font-weight: 600; font-size: .78rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-right: 6px; white-space: nowrap; color: var(--dim); }
+  .ck-unsupported, .ck-conflict { border-color: var(--bad); color: var(--bad); }
+  .mute { color: var(--faint); }
+  .refs { margin-top: 22px; border-top: 2px solid var(--ink); padding-top: 12px; }
+  .refs h4 { font-size: .95rem; margin: 14px 0 4px; }
+  /* Mike's stars, same scale words as the nugget viewer. */
   .stars { display: inline-flex; gap: 2px; vertical-align: middle; }
-  .stars [data-star] { font-size: 1.5em; line-height: 1; padding: 2px 3px; cursor: pointer; color: var(--line); background: none; border: 0; min-height: 0; }
+  .stars [data-star] { font-size: 1.4em; line-height: 1; padding: 2px 3px; cursor: pointer; color: var(--line); background: none; border: 0; }
   .stars [data-star].lit { color: var(--gold); }
-  .phead .stars [data-star] { font-size: 1.25em; }
-  .cstars { display: block; margin-top: 4px; }
-  .cstars [data-star] { font-size: 1.35em; padding: 4px 3px; }
-  .rate { border-top: 2px solid var(--line); margin-top: 18px; padding-top: 10px; }
+  .rate { border-top: 2px solid var(--line); margin-top: 20px; padding-top: 10px; }
   .rate .rrow { margin: 8px 0 12px; }
   .rate .rlabel { font-weight: 600; color: var(--dim); }
   .rate .rword { color: var(--faint); margin-left: 6px; }
-  .rate .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .rate .chips button, .rate .csave { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
-  .rate .chips button.on { border-color: var(--mint); color: var(--mint); }
-  .rate textarea { width: 100%; min-height: 4em; margin-top: 6px; font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 6px 8px; }
-  .rate .rsaved { color: var(--mint); margin-left: 8px; }
-  .verdict-watch { color: var(--good); } .verdict-skim { color: var(--gold); } .verdict-skip { color: var(--bad); }
+  .rsaved { color: var(--mint); margin-left: 8px; }
+  @media (max-width: 600px) { .row { grid-template-columns: max-content 1fr; } .n { grid-column: 2; } }
 </style>
 </head>
 <body>
-<div id="top"></div>
+<header id="top">
+  <h1>Cliff notes</h1>
+  <input id="q" type="search" placeholder="Search titles, channels, main points" aria-label="Search">
+  <button class="tb" id="fsDown" title="smaller text">A−</button><button class="tb" id="fsUp" title="larger text">A+</button>
+  <a class="tb" href="older/" title="the old-format notes">Older notes</a>
+  <div id="count"></div>
+</header>
 <section id="list"><div class="msg">Loading…</div></section>
 <aside id="pane" aria-label="cliff note">
   <div class="phead"><span class="ptitle"></span><span class="stars" id="hstars" title="this video, for you"></span><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
   <div class="pbody">
-    <div class="vcol"><div class="player"><div id="player"></div></div><div class="seg"></div></div>
-    <div class="note"></div>
+    <div class="vcol"><div class="player"><div id="player"></div></div></div>
+    <div class="note" id="sheet"></div>
   </div>
 </aside>
-<script src="https://mikegarton.github.io/table-viewer/table-viewer-core.js"></script>
-<script src="https://mikegarton.github.io/table-viewer/table-viewer-v3.js"></script>
 <script>
-// Cliff notes viewer (plan of 2026-12-01, steps 4 and 5): the newest cliff
-// note per video from yt-review's GET /cliff-notes, in table-viewer v3 as a
-// table or a thumbnail grid. A tap on a title or a card opens the note beside
-// (or over) the list with a YouTube player; every time in the note seeks the
-// player to it, and a section's time plays that section and pauses at its end.
+// Cliff notes, outline edition (d98 a, d99 a, 2026-12-08). The newest v4
+// outline per video from yt-review GET /cliff-outlines; a tap opens it beside
+// (or over) a YouTube player, and every time seeks the player. Old-format
+// notes live on at older/. ?video=<id> opens that video's outline at load;
+// with &embed=1 it is the nugget viewer's notes panel. A video with no
+// outline falls through to older/ with the same address.
 //
-// The key: this device's localStorage cr_review_key, shared with the viewer,
-// ops and capture pages, sent in the x-review-key header and never in an
-// address (ruling url-key-intake a; backlog item 13). A ?key= in the address
-// is taken out and never saved.
+// The key: localStorage cr_review_key, shared with the viewer, sent in the
+// x-review-key header and never in an address.
 const BASE = "https://zowilxlpldqxtotrvekd.supabase.co/functions/v1/yt-review";
 const urlParams = new URLSearchParams(location.search);
-if (urlParams.has("key")) {
-  urlParams.delete("key");
-  const rest = urlParams.toString();
-  history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
-}
-const KEY = localStorage.getItem("cr_review_key");
+if (urlParams.has("key")) { urlParams.delete("key"); const rest = urlParams.toString(); history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash); }
+const KEY = (() => { try { return localStorage.getItem("cr_review_key"); } catch (e) { return null; } })();
 const keyed = (h) => Object.assign({ "x-review-key": KEY }, h);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const listEl = document.getElementById("list");
-const META = new WeakMap();
-const ROW_BY_VIDEO = new Map();
-let ALL_ROWS = [], TABLE = null;
-// ?video=<id> opens that video's newest note at load; with &embed=1 the page
-// is the nugget viewer's cliff notes panel (2026-12-01): no list, and close
-// tells the viewer to take the panel down.
+const sec = (t) => String(t || "0").split(":").reduce((a, x) => a * 60 + (+x || 0), 0);
+const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ":" + String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0") : m + ":" + String(x).padStart(2, "0"); };
+const num = (n) => n == null ? "hidden" : Number(n).toLocaleString("en-US");
 const VIDEO_PARAM = /^[A-Za-z0-9_-]{11}$/.test(urlParams.get("video") || "") ? urlParams.get("video") : null;
 const EMBED = !!VIDEO_PARAM && urlParams.get("embed") === "1";
+const listEl = document.getElementById("list"), countEl = document.getElementById("count"), qEl = document.getElementById("q");
+let ALL = [], Q = "";
 
-if (!window.TableViewer || TableViewer.version !== "3") {
-  listEl.innerHTML = '<div class="msg">The table viewer did not load. Check the connection and reload.</div>';
-} else if (!KEY) {
-  listEl.innerHTML = '<div class="msg">This device has no review key yet. Save it in the <a href="../capture/#setup">capture page\'s setup box</a>, then come back.</div>';
-} else if (EMBED) {
-  setTimeout(() => openNote({ video: VIDEO_PARAM, title: "Cliff notes" }));   // after the pane's bindings below exist
-} else {
-  // The page shell the ops page uses (focus, < step >, the count, Z− Z+,
-  // saved views in the corners), over one entry. The one table is chosen from
-  // the first load on, so the page opens on the notes.
-  try { if (!localStorage.getItem("tv:notes:section")) localStorage.setItem("tv:notes:section", "notes"); } catch (e) {}
-  TableViewer.mountPageTblVwr("#top", {
-    site: "notes", title: "Cliff notes",
-    about: "the newest note per video. Tap a title or a card to read it beside its video; every time in the note plays from there.",
-    entries: [{ key: "notes", name: "Cliff notes", el: listEl }],
-  });
-  load().then(() => { if (VIDEO_PARAM) openNote({ video: VIDEO_PARAM, title: "Cliff notes" }); });
-}
+// ---------- text size (kept per device, like the other pages' Z− Z+) ----------
+let fs = (() => { try { return +localStorage.getItem("notes:fs") || 16; } catch (e) { return 16; } })();
+function setFs(v) { fs = Math.max(12, Math.min(32, v)); document.documentElement.style.setProperty("--fs", fs + "px"); try { localStorage.setItem("notes:fs", fs); } catch (e) {} placePane(); }
+document.getElementById("fsDown").onclick = () => setFs(fs - 2);
+document.getElementById("fsUp").onclick = () => setFs(fs + 2);
 
+// ---------- the list ----------
 async function load() {
   let res;
-  try { res = await fetch(BASE + "/cliff-notes", { headers: keyed() }); }
+  try { res = await fetch(BASE + "/cliff-outlines", { headers: keyed() }); }
   catch (e) { listEl.innerHTML = '<div class="msg">Could not reach the server: ' + esc(e.message) + "</div>"; return; }
   if (res.status === 401) { listEl.innerHTML = '<div class="msg">The server refused this device\'s review key. Save the current key in the <a href="../capture/#setup">capture page\'s setup box</a>.</div>'; return; }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) { listEl.innerHTML = '<div class="msg">The server answered ' + res.status + ": " + esc(body.error || "") + "</div>"; return; }
-  const rows = (body.notes || []).map((n) => ({
-    title: n.title || n.video_id, verdict: n.verdict, score: n.score ?? null, lens: n.lens, quality: n.quality, value: n.value, credibility: n.credibility,
-    recommended_pct: n.recommended_ratio == null ? null : Math.round(n.recommended_ratio * 100),
-    my_stars: n.video_stars ?? null, note_stars: n.note_stars ?? null,
-    channel: n.channel, confidence_pct: n.confidence == null ? null : Math.round(n.confidence * 100),
-    impact: n.impact, content_type: n.content_type, domains: n.domains, length_pct: n.ratio == null ? null : Math.round(n.ratio * 1000) / 10,
-    minutes: n.duration_seconds == null ? null : Math.round(n.duration_seconds / 60), created: n.created_at,
-  }));
-  // What a row needs but never shows (the note's id, the video, the raw
-  // confidence) rides beside it, so the column chooser lists only real columns.
-  (body.notes || []).forEach((n, i) => { META.set(rows[i], { id: n.id, video: n.video_id, confidence: n.confidence }); ROW_BY_VIDEO.set(n.video_id, rows[i]); });
-  ALL_ROWS = rows;
-  listEl.innerHTML = "";
-  TABLE = TableViewer.mountTable(listEl, rows, {
-    // Renamed from cliff_notes (2026-12-01) so each device starts again from
-    // the metrics-first columns instead of its saved verdict-first ones.
-    name: "cliff_notes_m", site: "notes", section: "notes", identity: "title", sort: { key: "created", dir: "desc" },
-    columns: [
-      // Metrics first; the watch/skim/skip verdict is kept but hidden by
-      // default (Mike, 2026-12-01: he has already decided he is interested
-      // when he opens a note, so the verdict does not help him yet).
-      { key: "score", label: "score", decimals: 0 },
-      { key: "value", label: "value", decimals: 0 },
-      { key: "quality", label: "quality", decimals: 0 },
-      { key: "credibility", label: "cred", decimals: 0 },
-      { key: "impact", label: "impact", decimals: 0 },
-      { key: "lens", label: "lens" },
-      { key: "content_type", label: "type" },
-      { key: "minutes", label: "min", decimals: 0 },
-      { key: "recommended_pct", label: "rec len", unit: "%", decimals: 0 },
-      { key: "my_stars", label: "my ★", decimals: 0 },
-      { key: "title", label: "title" },
-      { key: "channel", label: "channel" },
-      { key: "note_stars", label: "note ★", decimals: 0, visible: false },
-      { key: "verdict", label: "verdict", visible: false },
-      { key: "confidence_pct", label: "conf", unit: "%", decimals: 0, visible: false },
-      { key: "domains", label: "domains", visible: false },
-      { key: "length_pct", label: "note len", unit: "%", decimals: 1, visible: false },
-      { key: "created", label: "made", kind: "date", visible: false },
-    ],
-    // The grid: the frame brightens with the score (no verdict color or word);
-    // the badge is the score, and the card lists the other metrics.
-    grid: {
-      default: true,
-      thumb: (r) => "https://i.ytimg.com/vi/" + encodeURIComponent(META.get(r).video) + "/mqdefault.jpg",
-      badge: (r) => r.score != null ? "score " + r.score : "",
-      lines: ["channel",
-        (r) => [["value", r.value], ["quality", r.quality], ["cred", r.credibility], ["impact", r.impact]].filter((x) => x[1] != null).map((x) => x[0] + " " + x[1]).join(" · "),
-        (r) => [r.lens, r.content_type, r.minutes != null ? r.minutes + " min" : null, r.recommended_pct != null ? "rec len " + r.recommended_pct + "%" : null].filter(Boolean).join(" · ")],
-      html: (r) => starsHtml(r.my_stars, "cstars", META.get(r).video),
-      frame: (r) => ({ color: "var(--accent)", strength: r.score != null ? r.score / 100 : r.value != null ? r.value / 100 : 0.3 }),
-    },
-    onOpenTblVwr: (r) => openNote(r),
-  }, { sourceCount: body.total });
+  if (!res.ok) { listEl.innerHTML = '<div class="msg">Could not load the outlines' + (body.error ? ": " + esc(body.error) : "") + '. The <a href="older/">older notes</a> still work.</div>'; return; }
+  ALL = (body.outlines || []).sort((a, b) => String(b.added_at || b.created_at).localeCompare(String(a.added_at || a.created_at)));
+  paintList();
 }
+function paintList() {
+  const q = Q.toLowerCase();
+  const rows = ALL.filter((o) => !q || [o.title, o.channel, o.title_sentence, o.shape].join(" ").toLowerCase().includes(q));
+  countEl.textContent = rows.length + " of " + ALL.length + " outlines, newest first";
+  if (!ALL.length) { listEl.innerHTML = '<div class="msg">No outlines yet. New Summarize videos get one automatically; the <a href="older/">older notes</a> are still there.</div>'; return; }
+  listEl.innerHTML = rows.map((o) => '<button class="card" data-v="' + esc(o.video_id) + '"><b>' + esc(o.title || o.video_id) + '</b><div class="cm">' +
+    esc([o.channel, o.duration_seconds ? mmss(o.duration_seconds) : null, o.shape, (o.added_at || o.created_at || "").slice(0, 10)].filter(Boolean).join(" · ")) +
+    '</div><div class="cts">' + esc(o.title_sentence || "") + "</div>" + (o.video_stars ? '<div class="stars">' + "★".repeat(o.video_stars) + "</div>" : "") + "</button>").join("");
+}
+qEl.addEventListener("input", () => { Q = qEl.value; paintList(); });
+listEl.addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) openOutline(c.dataset.v); });
 
-// ---------- the detail pane ----------
-const pane = document.getElementById("pane");
-const noteEl = pane.querySelector(".note"), segEl = pane.querySelector(".seg"), titleEl = pane.querySelector(".ptitle");
-let player = null, playerReady = false, pendingSeek = null, currentVideo = null, stopAt = null, current = null;
-document.getElementById("close").onclick = closeNote;
+// ---------- the outline view ----------
+const pane = document.getElementById("pane"), sheet = document.getElementById("sheet"), titleEl = pane.querySelector(".ptitle");
+let V = null, level = 1, open = new Set();
+const L = { moves: true, type: false, author: false, cred: false };   // Moves on by default (Mike, 2026-12-08)
+let listScrollY = 0;
+async function openOutline(vid) {
+  if (!pane.classList.contains("open")) listScrollY = window.scrollY;
+  pane.classList.add("open"); document.body.classList.add("pane-open");
+  titleEl.textContent = "Cliff notes"; sheet.innerHTML = '<p class="msg">Loading the outline…</p>';
+  cueVideo(vid);
+  const res = await fetch(BASE + "/cliff-outlines/one?video=" + encodeURIComponent(vid), { headers: keyed() }).catch(() => null);
+  if (res && res.status === 404) { location.replace("older/?video=" + encodeURIComponent(vid) + (EMBED ? "&embed=1" : "")); return; }
+  const body = res ? await res.json().catch(() => ({})) : {};
+  if (!res || !res.ok) { sheet.innerHTML = '<p class="msg">Could not load the outline' + (body.error ? ": " + esc(body.error) : "") + ".</p>"; return; }
+  const o = body.outline || {};
+  V = Object.assign({}, o, { id: body.video_id, oid: body.id, title: body.title || body.video_id, channel: body.channel || "", dur: body.duration_seconds || 0,
+    added: body.added_at || body.created_at, dlinks: body.desc_links || [], cs: body.channel_stats || {}, video_stars: body.video_stars, note_stars: body.note_stars, repaired: body.repaired });
+  V.stages = Array.isArray(V.stages) ? V.stages : [];
+  V.stages.forEach((s) => { s.points = Array.isArray(s.points) ? s.points : []; s.points.forEach((p) => { p.details = Array.isArray(p.details) ? p.details : []; }); });
+  if (!V.dur) V.dur = Math.max(60, ...V.stages.flatMap((s) => [sec(s.start), ...s.points.flatMap((p) => [sec(p.start), ...p.details.map((d) => sec(d.start))])])) + 30;
+  titleEl.textContent = V.title; level = 1; open = new Set();
+  render(); sheet.scrollTop = 0;
+}
+function closeOutline() {
+  if (playerReady) player.pauseVideo();
+  if (EMBED) { parent.postMessage({ type: "cliff-notes-close" }, location.origin); return; }
+  pane.classList.remove("open"); document.body.classList.remove("pane-open");
+  window.scrollTo(0, listScrollY);
+  if (history.state && history.state.outline) history.replaceState(null, "", location.pathname);
+}
+document.getElementById("close").onclick = closeOutline;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pane.classList.contains("open")) closeOutline(); });
 document.getElementById("openYt").onclick = () => {
   if (!currentVideo) return;
   const t = playerReady && player.getCurrentTime ? Math.floor(player.getCurrentTime()) : 0;
   window.open("https://www.youtube.com/watch?v=" + encodeURIComponent(currentVideo) + "&t=" + t + "s", "_blank", "noopener");
 };
-// The note view's shape from the live window size. The text size (Z− Z+)
-// zooms the body, which scales fixed boxes and vw units too, so sizes are set
-// in px divided by that zoom.
-const PANE_SIDE_MIN_WIDTH = 900, PANE_SIDE_MIN_ASPECT = 4 / 3;
-// The video's share: of the window's width when side by side, of its height
-// when stacked. Kept per device.
+
+const tl = (t) => t ? '<button class="t" data-t="' + sec(t) + '">' + esc(t) + "</button>" : '<span class="t"></span>';
+function pts(s, si) {
+  return '<ul class="d">' + s.points.map((p, pi) => {
+    const k = "p" + si + "." + pi, o = level >= 3 || open.has(k);
+    return "<li>" + tl(p.start) + '<span class="dt"><span class="pt">' + esc(p.text) + "</span>" + (L.moves && p.move ? '<span class="mv">' + esc(p.move) + "</span>" : "") +
+      (!o && p.details.length ? ' <button class="more" data-k="' + k + '">+' + p.details.length + " details</button>" : "") + "</span>" +
+      (o ? '<ul class="d">' + p.details.map((d) => "<li>" + tl(d.start) + '<span class="dt">' + esc(d.text) + "</span></li>").join("") + "</ul>" : "") + "</li>";
+  }).join("") + "</ul>";
+}
+function layers(v) {
+  let h = "";
+  if (L.type) h += '<div class="layer"><h3>Type and keywords</h3><p><span class="role">' + esc(v.shape) + "</span>" + (v.keywords || []).map((k) => '<span class="kw">' + esc(k) + "</span>").join("") + "</p></div>";
+  if (L.author) {
+    const sp = v.speakers || [], cs = v.cs || {};
+    h += '<div class="layer"><h3>Author</h3><p><b>' + esc(v.channel) + "</b>: " + num(cs.subscribers) + " subscribers" +
+      (cs.rank ? ", would rank #" + num(cs.rank) + " of " + num(cs.of) + " channels in your playlists by subscribers" : "") + (cs.in_harvest === false ? " (not in your Dec 4 harvest)" : "") + ".</p>" +
+      (sp.length ? '<ul class="plain">' + sp.map((s) => "<li><b>" + esc(s.name) + "</b>, " + esc(s.role) + "</li>").join("") + "</ul>" : '<p class="mute">No speaker named in the transcript or description.</p>') + "</div>";
+  }
+  if (L.cred) h += '<div class="layer"><h3>Credibility points</h3><ul class="plain">' + (v.credibility || []).map((c) => '<li><span class="ck ck-' + esc(c.kind) + '">' + esc(c.kind) + "</span> " + (c.start ? tl(c.start) + " " : "") + esc(c.text) + "</li>").join("") + "</ul></div>";
+  return h;
+}
+function refs(v) {
+  const lt = new Map((v.links || []).map((x) => [x.i, x])), dl = v.dlinks || [], ns = v.named_sources || [];
+  if (!dl.length && !ns.length) return '<section class="refs"><h3>References and links</h3><p class="mute">The description gives no links and the speaker names no sources.</p></section>';
+  return '<section class="refs"><h3>References and links</h3>' +
+    (dl.length ? '<ul class="plain">' + dl.map((l, i) => { const t = lt.get(i + 1) || {}; return '<li><span class="ck">' + esc(t.type || "untyped") + '</span> <a href="' + esc(l.url) + '" target="_blank" rel="noopener nofollow">' + esc(l.anchor || l.url) + "</a>" + (t.promise ? '<span class="mute"> ' + esc(t.promise) + "</span>" : "") + "</li>"; }).join("") + "</ul>" : '<p class="mute">No links in the description.</p>') +
+    (ns.length ? '<h4>Named in the video, no link</h4><ul class="plain">' + ns.map((n) => "<li>" + (n.start ? tl(n.start) + " " : "") + "<b>" + esc(n.name) + "</b>: " + esc(n.says) + "</li>").join("") + "</ul>" : "") + "</section>";
+}
+function render() {
+  const v = V, d = v.dur;
+  const marks = v.stages.map((s, i) => '<button class="' + ((open.has("s" + i) || level >= 2) ? "on" : "") + '" style="left:' + Math.min(100, 100 * sec(s.start) / d).toFixed(2) + '%" data-t="' + sec(s.start) + '" title="' + esc(s.role + ": " + s.text) + '" aria-label="play from ' + esc(s.role) + '"></button>').join("");
+  const tg = [["type", "Type"], ["author", "Author"], ["cred", "Credibility"], ["moves", "Moves"]];
+  sheet.innerHTML = '<p class="meta">' + esc([v.channel, mmss(d) + " long", v.added ? "added " + String(v.added).slice(0, 10) : null].filter(Boolean).join(" · ")) + "</p>" +
+    "<h2>" + esc(v.title) + "</h2>" +
+    '<p class="main">' + esc(v.title_sentence) + "</p>" +
+    '<p class="abs">' + esc(v.abstract) + "</p>" +
+    '<div class="bar"><span>Show</span>' + tg.map(([k, l]) => '<button data-l="' + k + '" aria-pressed="' + L[k] + '">' + l + "</button>").join("") + "</div>" +
+    layers(v) +
+    '<div class="rule" aria-label="where each stage starts">' + marks + "</div>" +
+    '<div class="ticks"><span>0:00</span><span>' + mmss(Math.round(d / 2)) + "</span><span>" + mmss(d) + "</span></div>" +
+    '<div class="bar"><span>Detail</span>' + ["Stages", "+ points", "Everything"].map((l, i) => '<button data-lv="' + (i + 1) + '" aria-pressed="' + (level === i + 1) + '">' + l + "</button>").join("") + "</div>" +
+    '<ol class="h">' + v.stages.map((s, i) => { const o = level >= 2 || open.has("s" + i); return '<li><div class="row" data-s="' + i + '">' + tl(s.start) + '<span class="ht"><span class="role">' + esc(s.role) + "</span>" + esc(s.text) + '</span><span class="n">' + (o ? "−" : "+") + " " + s.points.length + "</span></div>" + (o ? pts(s, i) : "") + "</li>"; }).join("") + "</ol>" +
+    refs(v) +
+    '<section class="rate" id="rate"></section>';
+  paintRating();
+}
+sheet.addEventListener("click", (e) => {
+  if (e.target.closest("a")) return;
+  const t = e.target.closest("[data-t]"); if (t) { seek(+t.dataset.t); return; }
+  const g = e.target.closest("[data-l]"); if (g) { L[g.dataset.l] = !L[g.dataset.l]; render(); return; }
+  const lv = e.target.closest("[data-lv]"); if (lv) { level = +lv.dataset.lv; open = new Set(); render(); return; }
+  const m = e.target.closest(".more"); if (m) { open.add(m.dataset.k); render(); return; }
+  const st = e.target.closest("[data-star]"); if (st) { rate(st.closest(".stars").dataset.kind, +st.dataset.star); return; }
+  const r = e.target.closest(".row"); if (r) { const k = "s" + r.dataset.s; open.has(k) ? open.delete(k) : open.add(k); render(); }
+});
+document.getElementById("hstars").addEventListener("click", (e) => { const st = e.target.closest("[data-star]"); if (st) rate("video", +st.dataset.star); });
+
+// ---------- layout: side by side on a wide window, stacked on a tall one ----------
 const VIDEO_SIZES = { S: 0.35, M: 0.5, L: 0.65, off: 0 };
 let videoSize = (() => { try { const v = localStorage.getItem("notes:videoSize"); return v in VIDEO_SIZES ? v : "M"; } catch (e) { return "M"; } })();
-document.getElementById("vsize").onclick = () => {
-  const keys = Object.keys(VIDEO_SIZES);
-  videoSize = keys[(keys.indexOf(videoSize) + 1) % keys.length];
-  try { localStorage.setItem("notes:videoSize", videoSize); } catch (e) {}
-  placePane();
-};
+document.getElementById("vsize").onclick = () => { const k = Object.keys(VIDEO_SIZES); videoSize = k[(k.indexOf(videoSize) + 1) % k.length]; try { localStorage.setItem("notes:videoSize", videoSize); } catch (e) {} placePane(); };
 function placePane() {
-  const w = window.innerWidth, h = window.innerHeight;
-  const zoom = parseFloat(document.body.style.zoom) || 1;
-  const side = w >= PANE_SIDE_MIN_WIDTH && w / h >= PANE_SIDE_MIN_ASPECT;
-  document.body.classList.toggle("pane-side", side);
-  // S M L off: the note always keeps the rest, with its own scroll bar
-  // (Mike, 2026-12-01: on the TV the video filled the pane).
-  const share = VIDEO_SIZES[videoSize];
+  const w = window.innerWidth, h = window.innerHeight, share = VIDEO_SIZES[videoSize];
+  document.body.classList.toggle("pane-side", w >= 900 && w / h >= 4 / 3);
   document.querySelector(".vcol").classList.toggle("off", share === 0);
-  document.body.style.setProperty("--video-w", Math.floor(share * w / zoom) + "px");
-  document.body.style.setProperty("--player-max", Math.floor(Math.min(share, 0.6) * 0.8 * h / zoom) + "px");
+  document.body.style.setProperty("--video-w", Math.floor(share * w) + "px");
+  document.body.style.setProperty("--player-max", Math.floor(Math.min(share, 0.6) * 0.8 * h) + "px");
   document.getElementById("vsize").textContent = "video " + videoSize;
 }
-placePane();
 window.addEventListener("resize", placePane);
 window.addEventListener("orientationchange", placePane);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", placePane);
-let lastZoom = document.body.style.zoom;                       // re-place only when the zoom itself changed, never on placePane's own writes
-new MutationObserver(() => { if (document.body.style.zoom !== lastZoom) { lastZoom = document.body.style.zoom; placePane(); } })
-  .observe(document.body, { attributes: true, attributeFilter: ["style"] });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pane.classList.contains("open")) closeNote(); });
-
-// The grid hides while a note is open, so the list's scroll place is kept
-// and given back on close.
-let listScrollY = 0;
-function closeNote() {
-  if (EMBED) { if (playerReady) player.pauseVideo(); parent.postMessage({ type: "cliff-notes-close" }, location.origin); return; }
-  pane.classList.remove("open"); document.body.classList.remove("pane-open");
-  window.scrollTo(0, listScrollY);
-  if (playerReady) player.pauseVideo();
-  stopAt = null; segEl.innerHTML = "";
-}
-
-// r is a table row (its id and video ride in META) or { video, title } for
-// a video's newest note.
-async function openNote(r) {
-  if (!pane.classList.contains("open")) listScrollY = window.scrollY;
-  pane.classList.add("open"); document.body.classList.add("pane-open");
-  titleEl.textContent = r.title; noteEl.innerHTML = '<p class="msg">Loading the note…</p>'; segEl.innerHTML = ""; stopAt = null;
-  const meta = META.get(r) || { video: r.video, id: null };
-  cueVideo(meta.video);
-  const q = meta.id ? "id=" + encodeURIComponent(meta.id) : "video=" + encodeURIComponent(meta.video);
-  const res = await fetch(BASE + "/cliff-notes/note?" + q, { headers: keyed() }).catch(() => null);
-  const body = res ? await res.json().catch(() => ({})) : {};
-  if (!res || !res.ok || !body.note) { noteEl.innerHTML = '<p class="msg">Could not load the note' + (body.error ? ": " + esc(body.error) : "") + ".</p>"; return; }
-  current = body.note;
-  if (current.title) titleEl.textContent = current.title;
-  if (current.video_id) cueVideo(current.video_id);
-  currentRating = Object.assign({ video_stars: null, note_id: null, note_stars: null, note_reasons: [], note_comment: null }, body.rating || {});
-  noteEl.innerHTML = renderNote(current.markdown || "") + '<section class="rate" id="rate"></section>';
-  paintRating();
-  noteEl.scrollTop = 0;
-  noteEl.querySelectorAll("button.ts").forEach((b) => { b.onclick = () => playFrom(Number(b.dataset.t)); });
-}
-
-// A time that starts a section plays that section and pauses at its end;
-// any other time just seeks there.
-function playFrom(t) {
-  const secs = (current && Array.isArray(current.sections)) ? current.sections : [];
-  const s = secs.find((x) => Math.floor(x.start_s) === t && Number.isFinite(x.end_s) && x.end_s > t);
-  stopAt = s ? s.end_s : null;
-  segEl.innerHTML = s ? "<span>playing " + esc(fmtTime(s.start_s)) + "–" + esc(fmtTime(s.end_s)) + " · " + esc(s.title || "") + '</span><button type="button" id="keepPlaying">keep playing</button>' : "";
-  const kp = document.getElementById("keepPlaying"); if (kp) kp.onclick = () => { stopAt = null; segEl.innerHTML = ""; };
-  seek(t);
-}
-function fmtTime(sec) {
-  sec = Math.max(0, Math.floor(sec));
-  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-  return h ? h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") : m + ":" + String(s).padStart(2, "0");
-}
-const toSeconds = (str) => str.split(":").reduce((a, p) => a * 60 + Number(p), 0);
 
 // ---------- the YouTube player (IFrame API) ----------
+let player = null, playerReady = false, pendingSeek = null, currentVideo = null;
 window.onYouTubeIframeAPIReady = () => {
-  player = new YT.Player("player", {
-    playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
-    events: { onReady: () => { playerReady = true; if (currentVideo) player.cueVideoById(currentVideo); if (pendingSeek !== null) { seek(pendingSeek); pendingSeek = null; } } },
-  });
+  player = new YT.Player("player", { playerVars: { playsinline: 1, rel: 0 },
+    events: { onReady: () => { playerReady = true; if (currentVideo) player.cueVideoById(currentVideo); if (pendingSeek !== null) { seek(pendingSeek); pendingSeek = null; } } } });
 };
 (function () { const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); })();
-function cueVideo(id) {
-  if (currentVideo === id) return;
-  currentVideo = id;
-  if (playerReady) player.cueVideoById(id);
-}
+function cueVideo(id) { if (currentVideo === id) return; currentVideo = id; if (playerReady) player.cueVideoById(id); }
 function seek(t) {
+  if (VIDEO_SIZES[videoSize] === 0 || !document.querySelector(".player")) { window.open("https://www.youtube.com/watch?v=" + encodeURIComponent(currentVideo) + "&t=" + t + "s", "_blank", "noopener"); return; }
   if (!playerReady) { pendingSeek = t; return; }
   player.seekTo(t, true); player.playVideo();
 }
-setInterval(() => {
-  if (stopAt === null || !playerReady || !player.getCurrentTime) return;
-  if (player.getCurrentTime() >= stopAt) { player.pauseVideo(); stopAt = null; segEl.innerHTML = "<span>section done</span>"; }
-}, 400);
 
-// ---------- Mike's stars (2026-12-01) ----------
-// Video stars: how much the video was worth it, on the nugget viewer's scale
-// (its SCALE text word for word), in the note's header, at its foot and on
-// grid cards. Note stars: how good the note itself was, tied to the note
-// version shown; at 1-3 stars, optional one-tap reasons and a comment.
-const SCALE = { 1: "never gonna look (pickled)", 2: "unlikely to use (pickled)",
-  3: "neutral / did not regret", 4: "good", 5: "outstanding" };
+// ---------- Mike's stars: the video, and this outline (cliff_ratings) ----------
+const SCALE = { 1: "never gonna look (pickled)", 2: "unlikely to use (pickled)", 3: "neutral / did not regret", 4: "good", 5: "outstanding" };
 const NOTE_SCALE = { 1: "poor note", 2: "weak note", 3: "okay note", 4: "good note", 5: "excellent note" };
-const NOTE_REASONS = [["too_long", "too long"], ["missed_best_part", "missed the best part"], ["wrong_lens", "wrong lens"], ["factual_error", "factual error"]];
-const DEVICE_ID = (() => {                                     // the viewer's own device id (same key), for the tap log
-  try {
-    let d = localStorage.getItem("ytr3_device_id");
-    if (!d) { d = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "d-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("ytr3_device_id", d); }
-    return d;
-  } catch (e) { return null; }
-})();
-let currentRating = null;
-function starsHtml(value, cls, vid, kind) {
-  let h = '<span class="stars ' + (cls || "") + '" data-vid="' + esc(vid || "") + '" data-kind="' + (kind || "video") + '">';
+const DEVICE_ID = (() => { try { let d = localStorage.getItem("ytr3_device_id"); if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : "d-" + Date.now().toString(36)); localStorage.setItem("ytr3_device_id", d); } return d; } catch (e) { return null; } })();
+function starsHtml(value, kind) {
+  let h = '<span class="stars" data-kind="' + kind + '">';
   for (let k = 1; k <= 5; k++) h += '<span role="button" tabindex="0" data-star="' + k + '" class="' + (value >= k ? "lit" : "") + '" title="' + k + " — " + esc((kind === "note" ? NOTE_SCALE : SCALE)[k]) + ' (tap again to clear)">★</span>';
   return h + "</span>";
 }
-async function saveRating(vid, fields) {
-  const res = await fetch(BASE + "/cliff-rate", {
-    method: "POST", headers: keyed({ "content-type": "application/json" }),
-    body: JSON.stringify(Object.assign({ video_id: vid, t: Date.now(), dev: DEVICE_ID }, fields)),
-  }).catch(() => null);
-  return !!(res && res.ok);
-}
-// A video rating from anywhere: the grid card, the note's header or its foot.
-async function rateVideo(vid, k) {
-  const row = ROW_BY_VIDEO.get(vid);
-  const cur = current && current.video_id === vid ? currentRating.video_stars : row ? row.my_stars : null;
-  const next = cur === k ? null : k;                               // tap the same star again to clear
-  if (row) row.my_stars = next;
-  if (current && current.video_id === vid) { currentRating.video_stars = next; paintRating(); }
-  if (TABLE && row) TABLE.update(ALL_ROWS);
-  const ok = await saveRating(vid, { video_stars: next });
-  if (!ok) flashRate("not saved — check the connection");
-}
-async function rateNote(k) {
-  const vid = current.video_id;
-  const next = currentRating.note_stars === k ? null : k;
-  currentRating.note_stars = next; currentRating.note_id = current.id;
-  if (next === null || next > 3) currentRating.note_reasons = [];
-  const row = ROW_BY_VIDEO.get(vid); if (row) { row.note_stars = next; if (TABLE) TABLE.update(ALL_ROWS); }
-  paintRating();
-  const ok = await saveRating(vid, { note_stars: next, note_id: current.id, note_reasons: currentRating.note_reasons });
-  flashRate(ok ? "saved" : "not saved — check the connection");
-}
-function flashRate(text) { const f = document.getElementById("rsaved"); if (f) { f.textContent = text; setTimeout(() => { if (f.textContent === text) f.textContent = ""; }, 2500); } }
 function paintRating() {
-  if (!current || !currentRating) return;
-  const vid = current.video_id, r = currentRating;
-  document.getElementById("hstars").innerHTML = starsHtml(r.video_stars, "", vid).replace(/^<span class="stars "[^>]*>|<\/span>$/g, "");
-  document.getElementById("hstars").dataset.vid = vid; document.getElementById("hstars").dataset.kind = "video";
+  if (!V) return;
+  document.getElementById("hstars").innerHTML = starsHtml(V.video_stars, "video").replace(/^<span class="stars"[^>]*>|<\/span>$/g, "");
   const box = document.getElementById("rate"); if (!box) return;
-  const low = r.note_stars != null && r.note_stars <= 3;
-  box.innerHTML =
-    '<div class="rrow"><div class="rlabel">This video, for you</div>' + starsHtml(r.video_stars, "", vid) + '<span class="rword">' + (r.video_stars ? esc(SCALE[r.video_stars]) : "") + "</span></div>" +
-    '<div class="rrow"><div class="rlabel">This cliff note</div>' + starsHtml(r.note_stars, "", vid, "note") + '<span class="rword">' + (r.note_stars ? esc(NOTE_SCALE[r.note_stars]) : "") + "</span>" +
-    (low ? '<div class="chips">' + NOTE_REASONS.map(([k, w]) => '<button type="button" data-reason="' + k + '" class="' + (r.note_reasons.includes(k) ? "on" : "") + '">' + esc(w) + "</button>").join("") + "</div>" +
-      '<textarea id="rcomment" placeholder="anything else about the note (optional)">' + esc(r.note_comment || "") + '</textarea><button type="button" class="csave" id="rcsave">save comment</button>' : "") +
-    '<span class="rsaved" id="rsaved"></span></div>';
-  box.querySelectorAll("button[data-reason]").forEach((b) => { b.onclick = async () => {
-    const k = b.dataset.reason, set = new Set(r.note_reasons);
-    if (set.has(k)) set.delete(k); else set.add(k);
-    r.note_reasons = [...set]; b.classList.toggle("on");
-    flashRate(await saveRating(vid, { note_reasons: r.note_reasons, note_stars: r.note_stars, note_id: current.id }) ? "saved" : "not saved — check the connection");
-  }; });
-  const cs = document.getElementById("rcsave");
-  if (cs) cs.onclick = async () => { r.note_comment = document.getElementById("rcomment").value; flashRate(await saveRating(vid, { note_comment: r.note_comment }) ? "saved" : "not saved — check the connection"); };
+  box.innerHTML = '<div class="rrow"><div class="rlabel">This video, for you</div>' + starsHtml(V.video_stars, "video") + '<span class="rword">' + (V.video_stars ? esc(SCALE[V.video_stars]) : "") + "</span></div>" +
+    '<div class="rrow"><div class="rlabel">This outline</div>' + starsHtml(V.note_stars, "note") + '<span class="rword">' + (V.note_stars ? esc(NOTE_SCALE[V.note_stars]) : "") + '</span><span class="rsaved" id="rsaved"></span></div>' +
+    (V.repaired ? '<p class="mute">The model\'s answer had a JSON slip that code mended: ' + esc(V.repaired) + ".</p>" : "");
 }
-// One tap handler for every star row; on a grid card it runs in the capture
-// phase, before the card's own tap opens the note.
-function onStarTap(e) {
-  const st = e.target.closest("[data-star]"); if (!st) return;
-  const row = st.closest("[data-vid]"); if (!row) return;
-  e.stopPropagation(); e.preventDefault();
-  const k = Number(st.dataset.star);
-  if (row.dataset.kind === "note") rateNote(k); else rateVideo(row.dataset.vid, k);
+async function rate(kind, k) {
+  const field = kind === "note" ? "note_stars" : "video_stars";
+  const next = V[field] === k ? null : k;
+  V[field] = next; paintRating();
+  const row = ALL.find((o) => o.video_id === V.id); if (row) { row[field] = next; }
+  const res = await fetch(BASE + "/cliff-rate", { method: "POST", headers: keyed({ "content-type": "application/json" }),
+    body: JSON.stringify(Object.assign({ video_id: V.id, t: Date.now(), dev: DEVICE_ID }, kind === "note" ? { note_stars: next, outline_id: V.oid } : { video_stars: next })) }).catch(() => null);
+  const f = document.getElementById("rsaved"); if (f) { f.textContent = res && res.ok ? "saved" : "not saved — check the connection"; setTimeout(() => { f.textContent = ""; }, 2500); }
 }
-listEl.addEventListener("click", onStarTap, true);
-pane.addEventListener("click", onStarTap, true);
-document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-star]")) onStarTap(e); }, true);
 
-// ---------- the note's Markdown ----------
-// The cliff-notes function writes a small Markdown subset (cliff_plan.ts
-// renderMarkdown): # and ## headings, **bold**, _italic_, [text](url) links,
-// "- " points and "> " quotes. A link to this video's watch?...&t=Ns, and any
-// bare m:ss or h:mm:ss in the text, becomes a button that seeks the player.
-function inline(src) {
-  let s = esc(src);
-  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (m, text, url) => {
-    const u = url.replace(/&amp;/g, "&");
-    const t = /[?&]t=(\d+)s?/.exec(u); const v = /[?&]v=([A-Za-z0-9_-]{11})/.exec(u);
-    if (t && v && v[1] === currentVideo) return '<button type="button" class="ts" data-t="' + Number(t[1]) + '">' + text + "</button>";
-    return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + text + "</a>";
-  });
-  // bare times outside the buttons and links already made
-  s = s.split(/(<button[^>]*>.*?<\/button>|<a [^>]*>.*?<\/a>)/).map((part, i) => i % 2 ? part :
-    part.replace(/(^|[\s(\[])((?:\d{1,2}:)?\d{1,2}:\d{2})(?=$|[\s),.;\]–-])/g, (m, pre, t) => pre + '<button type="button" class="ts" data-t="' + toSeconds(t) + '">' + t + "</button>")).join("");
-  s = s.replace(/\*\*([^*]+)\*\*/g, (m, t) => { const cls = { WATCH: "verdict-watch", SKIM: "verdict-skim", SKIP: "verdict-skip" }[t]; return cls ? '<b class="' + cls + '">' + t + "</b>" : "<b>" + t + "</b>"; });
-  s = s.replace(/(^|[\s(])_([^_]+)_(?=$|[\s).,;:])/g, "$1<i>$2</i>");
-  return s;
-}
-function renderNote(md) {
-  const out = []; let list = false, quote = [];
-  const flushQuote = () => { if (quote.length) { out.push("<blockquote>" + quote.map(inline).join("<br>") + "</blockquote>"); quote = []; } };
-  const closeList = () => { if (list) { out.push("</ul>"); list = false; } };
-  for (const line of md.split("\n")) {
-    if (/^> ?/.test(line)) { closeList(); quote.push(line.replace(/^> ?/, "")); continue; }
-    flushQuote();
-    if (/^- /.test(line)) { if (!list) { out.push("<ul>"); list = true; } out.push("<li>" + inline(line.slice(2)) + "</li>"); continue; }
-    closeList();
-    if (/^## /.test(line)) out.push("<h2>" + inline(line.slice(3)) + "</h2>");
-    else if (/^# /.test(line)) out.push("<h1>" + inline(line.slice(2)) + "</h1>");
-    else if (line.trim()) out.push("<p>" + inline(line) + "</p>");
-  }
-  flushQuote(); closeList();
-  return out.join("\n");
-}
+// ---------- start ----------
+setFs(fs);
+if (!KEY) listEl.innerHTML = '<div class="msg">This device has no review key yet. Save it in the <a href="../capture/#setup">capture page\'s setup box</a>, then come back.</div>';
+else if (EMBED) openOutline(VIDEO_PARAM);
+else load().then(() => { if (VIDEO_PARAM) openOutline(VIDEO_PARAM); });
 </script>
 </body>
 </html>
