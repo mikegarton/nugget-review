@@ -130,6 +130,14 @@
      the stars last (spec §16.1): the stars are the widget nearest the right thumb. */
   .meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; color: var(--dim); }
   .chip { background: var(--card2); border-radius: 10px; padding: 1px 8px; }
+  .lkchip .lkb { all: unset; cursor: pointer; text-decoration: underline dotted; }
+  .lkchip .lkb.on { font-weight: 700; text-decoration: underline; }
+  .lkchip .lkb:focus-visible { outline: 2px solid var(--gold); }
+  .lkpanel { list-style: none; margin: 6px 0 0; padding: 6px 8px; font-size: 13px; border-left: 2px solid var(--line); }
+  .lkpanel li { padding: 3px 0; overflow-wrap: anywhere; }
+  .lkpanel a { color: inherit; }
+  .lkdim { color: var(--dim); }
+  .lkpromise { font-size: 12px; margin-left: 4px; }
   .chip.exp { background: none; border: 1px dashed var(--faint); color: var(--faint); }
   .score { font-variant-numeric: tabular-nums; }
   .score.a { color: var(--accent); }
@@ -2143,13 +2151,55 @@ function scoreStrip(n) {
 
 // Link count and types for a video or post (yt-review /data videos[id].links,
 // 2026-12-08): "5 links: 2 reference, 1 product, 2 untyped", largest first.
-function linksChip(c) {
+// Tapping the total lists every link under the header; tapping a type lists
+// that type only; tapping the open one again closes it (Mike, 2026-12-08).
+// The list comes from yt-review GET /links on first open, then from cache.
+const linkOpen = {};   // video_id -> "all" | type
+const linkCache = {};  // video_id -> [{url, anchor, promise, link_type, source}] | {error}
+function linksChip(c, vid) {
   if (!c) return "";
   const parts = Object.entries(c).sort((a, b) => b[1] - a[1]);
   const total = parts.reduce((s, [, k]) => s + k, 0);
   if (!total) return "";
-  const txt = total + (total === 1 ? " link: " : " links: ") + parts.map(([t, k]) => k + " " + t).join(", ");
-  return '<span class="chip" title="links the description or post gives, by type">' + esc(txt) + "</span>";
+  const open = linkOpen[vid];
+  const b = (key, label) => '<button class="lkb' + (open === key ? " on" : "") + '" onclick="toggleLinks(\'' +
+    esc(vid) + "','" + esc(key) + '\')">' + esc(label) + "</button>";
+  return '<span class="chip lkchip" title="links the description or post gives, by type; tap to list them">' +
+    b("all", total + (total === 1 ? " link" : " links")) + ": " +
+    parts.map(([t, k]) => b(t, k + " " + t)).join(", ") + "</span>";
+}
+async function toggleLinks(vid, key) {
+  linkOpen[vid] = linkOpen[vid] === key ? null : key;
+  if (linkOpen[vid] && !linkCache[vid]) {
+    linkCache[vid] = { loading: true };
+    render();
+    try {
+      const r = await fetch(BASE + "/links?id=" + encodeURIComponent(vid), { headers: keyed() });
+      const j = await r.json();
+      linkCache[vid] = r.ok ? (j.links || []) : { error: j.error || ("HTTP " + r.status) };
+    } catch (e) {
+      linkCache[vid] = { error: String(e) };
+    }
+  }
+  render();
+}
+function linksPanel(vid) {
+  const key = linkOpen[vid];
+  if (!key) return "";
+  const c = linkCache[vid];
+  if (!c || c.loading) return '<div class="lkpanel lkdim">Loading links…</div>';
+  if (c.error) return '<div class="lkpanel lkdim">Links could not be loaded: ' + esc(c.error) + "</div>";
+  const rows = c.filter(l => key === "all" || (l.link_type || "untyped") === key);
+  if (!rows.length) return '<div class="lkpanel lkdim">No links of this type.</div>';
+  return '<ul class="lkpanel">' + rows.map(l => {
+    let host = "";
+    try { host = new URL(l.url).hostname.replace(/^www\./, ""); } catch (_) { host = l.url; }
+    const label = l.anchor || host;
+    return "<li>" + '<span class="chip">' + esc(l.link_type || "untyped") + "</span> " +
+      '<a target="_blank" rel="noopener nofollow" href="' + esc(l.url) + '">' + esc(label) + "</a>" +
+      (l.anchor ? ' <span class="lkdim">' + esc(host) + "</span>" : "") +
+      (l.promise ? '<div class="lkdim lkpromise">' + esc(l.promise) + "</div>" : "") + "</li>";
+  }).join("") + "</ul>";
 }
 
 function ghead(n, g) {
@@ -2161,7 +2211,7 @@ function ghead(n, g) {
   const humble = n.plainTitle || n.headline || n.videoTitle || n.channelLabel;
   const hype = n.hypeLevel != null
     ? '<span class="chip">hype ' + (n.hypeLevel > 0 ? "+" : "") + n.hypeLevel + "</span>" : "";
-  const lk = linksChip(n.links);
+  const lk = linksChip(n.links, n.video_id);
   const gen = n.generation > 1 ? '<span class="chip" title="reprocessed generation">(' + n.generation + ")</span>" : "";
   return '<div class="ghead" data-vid="' + esc(n.video_id) + '">' +
     '<div class="gtitle" onclick="toggleGroup(\'' + n.video_id + '\')">' +
@@ -2187,7 +2237,7 @@ function ghead(n, g) {
         '<button title="' + k + ' — ' + SCALE[k] + ' (rates this title card; tap again to clear)" class="' +
           (medRating >= k ? "lit" : "") + '" onclick="rateMed(\'' + n.video_id + '\',' + k + ')">' + STAR + '</button>'
       ).join("") + "</div>" +
-    "</div></div>";
+    "</div>" + linksPanel(n.video_id) + "</div>";
 }
 
 function toggleGroup(vid) {
