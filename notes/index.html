@@ -98,6 +98,12 @@
   .rate .rword { color: var(--faint); margin-left: 6px; }
   .rsaved { color: var(--mint); margin-left: 8px; }
   @media (max-width: 600px) { .row { grid-template-columns: max-content 1fr; } .n { grid-column: 2; } }
+  /* "Couldn't outline" (d101 a, 2026-12-08) */
+  #issues h2 { font-size: 1.05em; margin: 28px 0 8px; color: var(--dim); }
+  #issues .iss { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  #issues img { width: 120px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; flex: none; background: var(--card); }
+  #issues a { color: var(--accent); }
+  #issues .why { color: var(--dim); font-size: .9em; }
 </style>
 </head>
 <body>
@@ -110,6 +116,7 @@
 </header>
 <div id="tvtop"></div>
 <section id="list"><div class="msg">Loading…</div></section>
+<section id="issues"></section>
 <aside id="pane" aria-label="cliff note">
   <div class="phead"><span class="ptitle"></span><span class="stars" id="hstars" title="this video, for you"></span><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
   <div class="pbody">
@@ -164,6 +171,26 @@ async function load() {
   if (!res.ok) { listEl.innerHTML = '<div class="msg">Could not load the outlines' + (body.error ? ": " + esc(body.error) : "") + '. The <a href="older/">older notes</a> still work.</div>'; return; }
   ALL = (body.outlines || []).sort((a, b) => String(b.added_at || b.created_at).localeCompare(String(a.added_at || a.created_at)));
   if (TV) mountList(body.total); else paintList();
+}
+// "Couldn't outline": Summarize videos the intake gave up on (d101 a,
+// 2026-12-08), from yt-review GET /cliff-intake-issues. Quiet on any error.
+async function loadIssues() {
+  const el = document.getElementById("issues");
+  const res = await fetch(BASE + "/cliff-intake-issues", { headers: keyed() }).catch(() => null);
+  if (!res || !res.ok) return;
+  const list = ((await res.json().catch(() => ({}))).issues || []);
+  if (!list.length) { el.innerHTML = ""; return; }
+  const why = (r) => r.status === "no_captions" ? "No captions on YouTube"
+    : r.status === "visual" ? "Too little speech to outline"
+    : /no transcript/i.test(r.detail || "") ? "No captions (found by the older check)"
+    : "Failed " + r.attempts + " times: " + (r.detail || "unknown error");
+  el.innerHTML = "<h2>Couldn't outline (" + list.length + ")</h2>" + list.map((r) => {
+    const yt = "https://www.youtube.com/watch?v=" + encodeURIComponent(r.video_id);
+    return '<div class="iss"><a href="' + yt + '" target="_blank" rel="noopener"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/' + encodeURIComponent(r.video_id) + '/mqdefault.jpg"></a><div>' +
+      '<a href="' + yt + '" target="_blank" rel="noopener">' + esc(r.title || (r.gone ? "(no longer on YouTube) " : "") + (r.title ? "" : r.video_id)) + "</a>" +
+      '<div class="why">' + esc([r.channel, r.duration_seconds ? mmss(r.duration_seconds) : null].filter(Boolean).join(" · ")) + "</div>" +
+      '<div class="why">' + esc(why(r)) + " · checked " + esc(String(r.updated_at || "").slice(0, 10)) + "</div></div></div>";
+  }).join("");
 }
 function mountList(total) {
   if (!ALL.length) { paintList(); return; }
@@ -394,7 +421,7 @@ else {
       entries: [{ key: "outlines", name: "Outlines", el: listEl }],
     });
   }
-  load().then(() => { if (VIDEO_PARAM) openOutline(VIDEO_PARAM); });
+  load().then(() => { if (VIDEO_PARAM) openOutline(VIDEO_PARAM); loadIssues(); });
 }
 </script>
 </body>
