@@ -2141,6 +2141,17 @@ function scoreStrip(n) {
     '<span class="v">V' + (n.needsViz == null ? "–" : n.needsViz) + "</span></span>";
 }
 
+// Link count and types for a video or post (yt-review /data videos[id].links,
+// 2026-12-08): "5 links: 2 reference, 1 product, 2 untyped", largest first.
+function linksChip(c) {
+  if (!c) return "";
+  const parts = Object.entries(c).sort((a, b) => b[1] - a[1]);
+  const total = parts.reduce((s, [, k]) => s + k, 0);
+  if (!total) return "";
+  const txt = total + (total === 1 ? " link: " : " links: ") + parts.map(([t, k]) => k + " " + t).join(", ");
+  return '<span class="chip" title="links the description or post gives, by type">' + esc(txt) + "</span>";
+}
+
 function ghead(n, g) {
   const isC = isGroupCollapsed(n.video_id);
   const dur = n.durationSeconds ? " in " + fmtDur(n.durationSeconds) : "";
@@ -2150,6 +2161,7 @@ function ghead(n, g) {
   const humble = n.plainTitle || n.headline || n.videoTitle || n.channelLabel;
   const hype = n.hypeLevel != null
     ? '<span class="chip">hype ' + (n.hypeLevel > 0 ? "+" : "") + n.hypeLevel + "</span>" : "";
+  const lk = linksChip(n.links);
   const gen = n.generation > 1 ? '<span class="chip" title="reprocessed generation">(' + n.generation + ")</span>" : "";
   return '<div class="ghead" data-vid="' + esc(n.video_id) + '">' +
     '<div class="gtitle" onclick="toggleGroup(\'' + n.video_id + '\')">' +
@@ -2159,7 +2171,7 @@ function ghead(n, g) {
     '<div class="gmeta">' +
       "<b>" + esc(n.channelLabel) + "</b>" +
       "<span>" + fmtD(n.publishedAt || n.created_at) + "</span>" +
-      '<span class="chip">' + g.length + " nuggets" + dur + "</span>" + hype + gen + linkedContentChip(n) + campaignChips(n) +
+      '<span class="chip">' + g.length + " nuggets" + dur + "</span>" + hype + lk + gen + linkedContentChip(n) + campaignChips(n) +
       groupListButtons(n.video_id, g) +
       '<a class="watch gwatch" target="_blank" rel="noopener" href="' +
         (isPostSource(n) ? esc(n.contentUrl || "#") : "https://www.youtube.com/watch?v=" + n.video_id) + '">' +
@@ -2827,6 +2839,7 @@ async function loadData() {
       videoTitle: v.title || "",
       plainTitle: v.plain_title || "",
       hypeLevel: v.hype_level ?? null,
+      links: v.links || null,      // {type: count} from yt_links (description + post links, 2026-12-08)
       campaignId: v.campaign_id ?? null,
       source: v.source || "youtube",
       sourceKey: v.source_key || null,
