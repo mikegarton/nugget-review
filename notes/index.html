@@ -108,6 +108,7 @@
   <a class="tb" href="older/" title="the old-format notes">Older notes</a>
   <div id="count"></div>
 </header>
+<div id="tvtop"></div>
 <section id="list"><div class="msg">Loading…</div></section>
 <aside id="pane" aria-label="cliff note">
   <div class="phead"><span class="ptitle"></span><span class="stars" id="hstars" title="this video, for you"></span><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
@@ -116,6 +117,8 @@
     <div class="note" id="sheet"></div>
   </div>
 </aside>
+<script src="https://mikegarton.github.io/table-viewer/table-viewer-core.js"></script>
+<script src="https://mikegarton.github.io/table-viewer/table-viewer-v3.js"></script>
 <script>
 // Cliff notes, outline edition (d98 a, d99 a, 2026-12-08). The newest v4
 // outline per video from yt-review GET /cliff-outlines; a tap opens it beside
@@ -145,6 +148,11 @@ let fs = (() => { try { return +localStorage.getItem("notes:fs") || 16; } catch 
 function setFs(v) { fs = Math.max(12, Math.min(32, v)); document.documentElement.style.setProperty("--fs", fs + "px"); try { localStorage.setItem("notes:fs", fs); } catch (e) {} placePane(); }
 document.getElementById("fsDown").onclick = () => setFs(fs - 2);
 document.getElementById("fsUp").onclick = () => setFs(fs + 2);
+// The list runs on table-viewer v3 when it loads (d103 a, 2026-12-08), as the
+// older notes page does: filter, sort, group, columns, grid, saved views and
+// its own Z− Z+. Without it the plain card list and search box stay.
+const TV = !!(window.TableViewer && TableViewer.version === "3");
+const META = new WeakMap();
 
 // ---------- the list ----------
 async function load() {
@@ -155,7 +163,40 @@ async function load() {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) { listEl.innerHTML = '<div class="msg">Could not load the outlines' + (body.error ? ": " + esc(body.error) : "") + '. The <a href="older/">older notes</a> still work.</div>'; return; }
   ALL = (body.outlines || []).sort((a, b) => String(b.added_at || b.created_at).localeCompare(String(a.added_at || a.created_at)));
-  paintList();
+  if (TV) mountList(body.total); else paintList();
+}
+function mountList(total) {
+  if (!ALL.length) { paintList(); return; }
+  const rows = ALL.map((o) => {
+    const r = {
+      title: o.title || o.video_id, channel: o.channel || null, main_point: o.title_sentence || null, type: o.shape || null,
+      minutes: o.duration_seconds ? Math.round(o.duration_seconds / 60) : null,
+      added: o.added_at || o.created_at || null, my_stars: o.video_stars ?? null, outline_stars: o.note_stars ?? null,
+    };
+    META.set(r, { video: o.video_id });
+    return r;
+  });
+  listEl.innerHTML = "";
+  TableViewer.mountTable(listEl, rows, {
+    name: "cliff_outlines", site: "outlines", section: "outlines", identity: "title", sort: { key: "added", dir: "desc" },
+    columns: [
+      { key: "title", label: "title" },
+      { key: "channel", label: "channel" },
+      { key: "type", label: "type" },
+      { key: "minutes", label: "min", decimals: 0 },
+      { key: "my_stars", label: "my ★", decimals: 0 },
+      { key: "added", label: "added", kind: "date" },
+      { key: "main_point", label: "main point" },
+      { key: "outline_stars", label: "outline ★", decimals: 0, visible: false },
+    ],
+    grid: {
+      default: true,
+      thumb: (r) => "https://i.ytimg.com/vi/" + encodeURIComponent(META.get(r).video) + "/mqdefault.jpg",
+      badge: (r) => r.minutes != null ? r.minutes + " min" : "",
+      lines: ["channel", "main_point", (r) => [r.type, r.added ? String(r.added).slice(0, 10) : null, r.my_stars ? "★".repeat(r.my_stars) : null].filter(Boolean).join(" · ")],
+    },
+    onOpenTblVwr: (r) => openOutline(META.get(r).video),
+  }, { sourceCount: total ?? rows.length });
 }
 function paintList() {
   const q = Q.toLowerCase();
@@ -270,10 +311,12 @@ let videoSize = (() => { try { const v = localStorage.getItem("notes:videoSize")
 document.getElementById("vsize").onclick = () => { const k = Object.keys(VIDEO_SIZES); videoSize = k[(k.indexOf(videoSize) + 1) % k.length]; try { localStorage.setItem("notes:videoSize", videoSize); } catch (e) {} placePane(); };
 function placePane() {
   const w = window.innerWidth, h = window.innerHeight, share = VIDEO_SIZES[videoSize];
+  // table-viewer's Z− Z+ zoom the body, which scales px too, so divide by it.
+  const zoom = parseFloat(document.body.style.zoom) || 1;
   document.body.classList.toggle("pane-side", w >= 900 && w / h >= 4 / 3);
   document.querySelector(".vcol").classList.toggle("off", share === 0);
-  document.body.style.setProperty("--video-w", Math.floor(share * w) + "px");
-  document.body.style.setProperty("--player-max", Math.floor(Math.min(share, 0.6) * 0.8 * h) + "px");
+  document.body.style.setProperty("--video-w", Math.floor(share * w / zoom) + "px");
+  document.body.style.setProperty("--player-max", Math.floor(Math.min(share, 0.6) * 0.8 * h / zoom) + "px");
   document.getElementById("vsize").textContent = "video " + videoSize;
 }
 window.addEventListener("resize", placePane);
@@ -325,7 +368,21 @@ async function rate(kind, k) {
 setFs(fs);
 if (!KEY) listEl.innerHTML = '<div class="msg">This device has no review key yet. Save it in the <a href="../capture/#setup">capture page\'s setup box</a>, then come back.</div>';
 else if (EMBED) openOutline(VIDEO_PARAM);
-else load().then(() => { if (VIDEO_PARAM) openOutline(VIDEO_PARAM); });
+else {
+  if (TV) {
+    // The page shell the older notes and ops pages use (focus, < step >, the
+    // count, Z− Z+, saved views). The search box and A− A+ give way to it.
+    qEl.style.display = "none"; countEl.style.display = "none";
+    document.getElementById("fsDown").style.display = "none"; document.getElementById("fsUp").style.display = "none";
+    try { if (!localStorage.getItem("tv:outlines:section")) localStorage.setItem("tv:outlines:section", "outlines"); } catch (e) {}
+    TableViewer.mountPageTblVwr("#tvtop", {
+      site: "outlines", title: "Cliff notes",
+      about: "the v4 outline per video, newest first. Tap a title or a card to read it beside its video; every time in the outline plays from there. Old-format notes are under Older notes.",
+      entries: [{ key: "outlines", name: "Outlines", el: listEl }],
+    });
+  }
+  load().then(() => { if (VIDEO_PARAM) openOutline(VIDEO_PARAM); });
+}
 </script>
 </body>
 </html>
