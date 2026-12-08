@@ -99,6 +99,9 @@
   .rate .rword { color: var(--faint); margin-left: 6px; }
   .rsaved { color: var(--mint); margin-left: 8px; }
   @media (max-width: 600px) { .row { grid-template-columns: max-content 1fr; } .n { grid-column: 2; } }
+  /* Length badge on grid cards: table-viewer paints it in the card frame colour
+     with dark text; this page sets no frame, so give it the accent (Mike, 2026-12-08). */
+  #list .tv-cbadge { background: var(--accent); color: #101114; }
   /* "Couldn't outline" (d101 a, 2026-12-08) */
   #issues h2 { font-size: 1.05em; margin: 28px 0 8px; color: var(--dim); }
   #issues .iss { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
