@@ -236,8 +236,8 @@ function mountList(total) {
     grid: {
       default: true,
       thumb: (r) => "https://i.ytimg.com/vi/" + encodeURIComponent(META.get(r).video) + "/mqdefault.jpg",
-      badge: (r) => r.minutes != null ? r.minutes + " min" : "",
-      lines: [(r) => r.channel || "", (r) => r.main_point || "", (r) => [r.type, r.added ? String(r.added).slice(0, 10) : null, r.my_stars ? "★".repeat(r.my_stars) : null].filter(Boolean).join(" · ")],
+      // Length as text before the channel, not on the thumbnail (Mike, 2026-12-08).
+      lines: [(r) => [r.minutes != null ? r.minutes + " min" : null, r.channel].filter(Boolean).join(" · "), (r) => r.main_point || "", (r) => [r.type, r.added ? String(r.added).slice(0, 10) : null, r.my_stars ? "★".repeat(r.my_stars) : null].filter(Boolean).join(" · ")],
     },
     onOpenTblVwr: (r) => openOutline(META.get(r).video),
   }, { sourceCount: total ?? rows.length });
