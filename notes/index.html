@@ -42,6 +42,9 @@
   body.pane-open #list, body.pane-open #top, body.pane-open #tvtop, body.pane-open #issues { display: none; }
   .phead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .phead .ptitle { flex: 1 1 12em; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Keeper K, as on the nugget viewer (Mike, 2026-12-16) */
+  .phead #kbtn { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+  .phead #kbtn.on { background: var(--gold); color: #1a1300; }
   .phead button { color: var(--ink); background: var(--card); border: 2px solid var(--accent); border-radius: 10px; padding: 4px 10px; min-height: 40px; cursor: pointer; }
   .pbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .vcol { flex: none; }
@@ -122,7 +125,7 @@
 <section id="list"><div class="msg">Loading…</div></section>
 <section id="issues"></section>
 <aside id="pane" aria-label="cliff note">
-  <div class="phead"><span class="ptitle"></span><span class="stars" id="hstars" title="this video, for you"></span><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
+  <div class="phead"><span class="ptitle"></span><span class="stars" id="hstars" title="this video, for you"></span><button type="button" id="kbtn" title="Keeper: a note to come back to (tap again to clear)">K</button><button type="button" id="vsize" title="video size">video M</button><button type="button" id="openYt">YouTube</button><button type="button" id="close">close</button></div>
   <div class="pbody">
     <div class="vcol"><div class="player"><div id="player"></div></div></div>
     <div class="note" id="sheet"></div>
@@ -152,7 +155,7 @@ const num = (n) => n == null ? "hidden" : Number(n).toLocaleString("en-US");
 const VIDEO_PARAM = /^[A-Za-z0-9_-]{11}$/.test(urlParams.get("video") || "") ? urlParams.get("video") : null;
 const EMBED = !!VIDEO_PARAM && urlParams.get("embed") === "1";
 const listEl = document.getElementById("list"), countEl = document.getElementById("count"), qEl = document.getElementById("q");
-let ALL = [], Q = "";
+let ALL = [], Q = "", TABLE = null;
 
 // ---------- text size (kept per device, like the other pages' Z− Z+) ----------
 let fs = (() => { try { return +localStorage.getItem("notes:fs") || 16; } catch (e) { return 16; } })();
@@ -203,6 +206,7 @@ function mountList(total) {
       title: o.title || o.video_id, channel: o.channel || null, main_point: o.title_sentence || null, type: o.shape || null,
       minutes: o.duration_seconds ? Math.round(o.duration_seconds / 60) : null,
       added: o.added_at || o.created_at || null, my_stars: o.video_stars ?? null, outline_stars: o.note_stars ?? null,
+      keeper: o.keeper ? "yes" : "no",   // K on the outline (Mike, 2026-12-16); yes/no so the filter step can pick either
       // Hidden layers (d103 b, 2026-12-08); absent until yt-review sends them.
       keywords: Array.isArray(o.keywords) && o.keywords.length ? o.keywords.join(", ") : null,
       speakers: Array.isArray(o.speakers) && o.speakers.length ? o.speakers.map((p) => p && p.name).filter(Boolean).join(", ") || null : null,
@@ -214,8 +218,9 @@ function mountList(total) {
     META.set(r, { video: o.video_id });
     return r;
   });
+  if (TABLE) { TABLE.update(rows, { sourceCount: total ?? rows.length }); return; }   // a K tap repaints in place
   listEl.innerHTML = "";
-  TableViewer.mountTable(listEl, rows, {
+  TABLE = TableViewer.mountTable(listEl, rows, {
     name: "cliff_outlines", site: "outlines", section: "outlines", identity: "title", sort: { key: "added", dir: "desc" },
     columns: [
       { key: "title", label: "title" },
@@ -224,6 +229,7 @@ function mountList(total) {
       { key: "minutes", label: "min", decimals: 0 },
       { key: "my_stars", label: "my ★", decimals: 0 },
       { key: "added", label: "added", kind: "date" },
+      { key: "keeper", label: "keeper" },
       { key: "main_point", label: "main point" },
       { key: "keywords", label: "keywords" },
       { key: "speakers", label: "speakers" },
@@ -237,7 +243,7 @@ function mountList(total) {
       default: true,
       thumb: (r) => "https://i.ytimg.com/vi/" + encodeURIComponent(META.get(r).video) + "/mqdefault.jpg",
       // Length as text before the channel, not on the thumbnail (Mike, 2026-12-08).
-      lines: [(r) => [r.minutes != null ? r.minutes + " min" : null, r.channel].filter(Boolean).join(" · "), (r) => r.main_point || "", (r) => [r.type, r.added ? String(r.added).slice(0, 10) : null, r.my_stars ? "★".repeat(r.my_stars) : null].filter(Boolean).join(" · ")],
+      lines: [(r) => [r.minutes != null ? r.minutes + " min" : null, r.channel].filter(Boolean).join(" · "), (r) => r.main_point || "", (r) => [r.type, r.added ? String(r.added).slice(0, 10) : null, r.my_stars ? "★".repeat(r.my_stars) : null, r.keeper === "yes" ? "K keeper" : null].filter(Boolean).join(" · ")],
     },
     onOpenTblVwr: (r) => openOutline(META.get(r).video),
   }, { sourceCount: total ?? rows.length });
@@ -270,7 +276,7 @@ async function openOutline(vid) {
   if (!res || !res.ok) { sheet.innerHTML = '<p class="msg">Could not load the outline' + (body.error ? ": " + esc(body.error) : "") + ".</p>"; return; }
   const o = body.outline || {};
   V = Object.assign({}, o, { id: body.video_id, oid: body.id, title: body.title || body.video_id, channel: body.channel || "", dur: body.duration_seconds || 0,
-    added: body.added_at || body.created_at, dlinks: body.desc_links || [], cs: body.channel_stats || {}, video_stars: body.video_stars, note_stars: body.note_stars, repaired: body.repaired });
+    added: body.added_at || body.created_at, dlinks: body.desc_links || [], cs: body.channel_stats || {}, video_stars: body.video_stars, note_stars: body.note_stars, keeper: !!body.keeper, repaired: body.repaired });
   V.stages = Array.isArray(V.stages) ? V.stages : [];
   V.stages.forEach((s) => { s.points = Array.isArray(s.points) ? s.points : []; s.points.forEach((p) => { p.details = Array.isArray(p.details) ? p.details : []; }); });
   if (!V.dur) V.dur = Math.max(60, ...V.stages.flatMap((s) => [sec(s.start), ...s.points.flatMap((p) => [sec(p.start), ...p.details.map((d) => sec(d.start))])])) + 30;
@@ -392,12 +398,23 @@ function starsHtml(value, kind) {
 }
 function paintRating() {
   if (!V) return;
+  const kb = document.getElementById("kbtn"); kb.classList.toggle("on", !!V.keeper); kb.setAttribute("aria-pressed", V.keeper ? "true" : "false");
   document.getElementById("hstars").innerHTML = starsHtml(V.video_stars, "video").replace(/^<span class="stars"[^>]*>|<\/span>$/g, "");
   const box = document.getElementById("rate"); if (!box) return;
   box.innerHTML = '<div class="rrow"><div class="rlabel">This video, for you</div>' + starsHtml(V.video_stars, "video") + '<span class="rword">' + (V.video_stars ? esc(SCALE[V.video_stars]) : "") + "</span></div>" +
     '<div class="rrow"><div class="rlabel">This outline</div>' + starsHtml(V.note_stars, "note") + '<span class="rword">' + (V.note_stars ? esc(NOTE_SCALE[V.note_stars]) : "") + '</span><span class="rsaved" id="rsaved"></span></div>' +
     (V.repaired ? '<p class="mute">The model\'s answer had a JSON slip that code mended: ' + esc(V.repaired) + ".</p>" : "");
 }
+// Keeper K (Mike, 2026-12-16): one mark per video, saved beside the stars.
+document.getElementById("kbtn").addEventListener("click", async () => {
+  if (!V) return;
+  const next = !V.keeper;
+  V.keeper = next; paintRating();
+  const row = ALL.find((o) => o.video_id === V.id); if (row) { row.keeper = next; if (TABLE) mountList(); }
+  const res = await fetch(BASE + "/cliff-rate", { method: "POST", headers: keyed({ "content-type": "application/json" }),
+    body: JSON.stringify({ video_id: V.id, keeper: next, t: Date.now(), dev: DEVICE_ID }) }).catch(() => null);
+  const f = document.getElementById("rsaved"); if (f) { f.textContent = res && res.ok ? "saved" : "not saved — check the connection"; setTimeout(() => { f.textContent = ""; }, 2500); }
+});
 async function rate(kind, k) {
   const field = kind === "note" ? "note_stars" : "video_stars";
   const next = V[field] === k ? null : k;
